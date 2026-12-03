@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beyond the Frame Pass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion, hushed: a premiere ticket handed over in a dark lobby
+   IDEA the Gift Pass itself (black and ivory, cinematic frame motif, from the campaign plan)
+   PICTURE the pass, live: a 2.39:1 window onto the valley, holder, session, code
+   COLOUR near-black ground, ivory ink, one seat-red accent for the action and the stamp
+   TYPE Antonio (condensed marquee lettering) + Inter
+   LAYOUT laptop: pass left (sticky), form right; phone: title, pass, form, then the facts */
+:root{color-scheme:dark;--bg:#0a0a0b;--panel:#141416;--ink:#efe8da;--mute:#a59f94;--line:#2b2927;--red:#d7263d;--card:#111113}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink)}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
+h1{font:700 clamp(36px,5vw,52px)/1.05 Antonio,Impact,sans-serif;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+.lede{color:var(--mute);margin:0 0 22px}
+.lede b{color:var(--ink);font-weight:600;white-space:nowrap}
+.stick{position:sticky;top:24px}
+/* the pass */
+.pass{position:relative;background:var(--card);border:1px solid #3a3733;border-radius:14px;padding:clamp(14px,2.4vw,22px);box-shadow:0 24px 60px -30px #000}
+.pass::before,.pass::after{content:"";position:absolute;top:58%;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid #3a3733}
+.pass::before{left:-12px;clip-path:inset(0 0 0 50%)}.pass::after{right:-12px;clip-path:inset(0 50% 0 0)}
+.win{position:relative;aspect-ratio:2.39/1;border:1px solid var(--ink);overflow:hidden}
+.win svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.win i{position:absolute;width:14px;height:14px;border-color:var(--ink);border-style:solid}
+.win i:nth-of-type(1){top:6px;left:6px;border-width:1px 0 0 1px}.win i:nth-of-type(2){top:6px;right:6px;border-width:1px 1px 0 0}
+.win i:nth-of-type(3){bottom:6px;left:6px;border-width:0 0 1px 1px}.win i:nth-of-type(4){bottom:6px;right:6px;border-width:0 1px 1px 0}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:16px 0 2px;flex-wrap:wrap}
+.kind{font:700 clamp(30px,4vw,40px)/1 Antonio,Impact,sans-serif}
+.stamp{font:600 13px/1 Inter,sans-serif;color:var(--red);border:1.5px solid var(--red);border-radius:4px;padding:5px 8px;transform:rotate(-4deg)}
+.who{font-size:19px;margin:6px 0 0}
+.msg{color:var(--mute);font-style:italic;margin:4px 0 0;overflow-wrap:anywhere}
+.perf{border-top:1px dashed #4a4640;margin:18px -4px 14px}
+.rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:12px}
+.rows div span{display:block;color:var(--mute);font-size:13px}
+.rows div b{font-weight:600;white-space:nowrap}
+.tag{margin:16px 0 0;font:500 15px/1.3 Antonio,sans-serif;letter-spacing:.01em;color:var(--mute)}
+/* form */
+form{display:grid;gap:18px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px}
+.seg button{min-height:44px;border:0;border-radius:7px;background:none;color:var(--mute);font:600 16px Inter,sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:#0a0a0b}
+label{display:block;font-weight:500;margin-bottom:6px}
+.hint{color:var(--mute);font-size:13px;font-weight:400}
+input[type=text],textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #3d3a36;border-radius:8px;padding:11px 12px}
+textarea{resize:vertical;min-height:84px}
+input:focus-visible,textarea:focus-visible,button:focus-visible,.chip:focus-within{outline:2px solid var(--red);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{position:relative}
+.chip input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.chip span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #3d3a36;border-radius:999px;background:var(--panel);white-space:nowrap}
+.chip input:checked+span{background:var(--ink);color:#0a0a0b;border-color:var(--ink)}
+.check{display:flex;gap:10px;align-items:flex-start;font-weight:400}
+.check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--red);flex:none}
+.go{min-height:52px;border:0;border-radius:10px;background:var(--red);color:#fff;font:700 21px Antonio,Impact,sans-serif;letter-spacing:.02em;cursor:pointer}
+.go:hover{filter:brightness(1.08)}
+.fine{color:var(--mute);font-size:13px;margin:-6px 0 0}
+.err{color:#ff8a96;font-size:14px;margin:6px 0 0;min-height:1em}
+.done{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.done h2{font:700 30px/1.1 Antonio,sans-serif;margin:0 0 8px}
+.done .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.btn2{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #4a4640;background:none;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+.is-done form{display:none}.is-done .done{display:block}
+/* facts */
+.facts{border-top:1px solid var(--line);background:#0e0e10}
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
+.cols h2{font:700 26px/1.1 Antonio,sans-serif;margin:0 0 10px}
+.cols ul{margin:0;padding-left:18px;color:#d9d2c4}
+.cols li{margin:0 0 8px}
+.src{color:var(--mute);font-size:13px;margin:10px 0 0}
+footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
+@media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}.stick{position:static}.cols{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.pass{transition:transform .5s cubic-bezier(.2,.8,.2,1)}.is-done .pass{transform:rotate(-1.2deg) translateY(-4px)}}
+</style>
+</head>
+<body>
+<main>
+<section class="band"><div class="wrap top" id="app">
+  <div class="stick">
+    <h1 id="h">Give someone a seat beyond the frame</h1>
+    <p class="lede">Meta VR Glasses · <b>$1,299.99</b> · expected <b>spring 2027</b></p>
+    <article class="pass" aria-live="polite">
+      <div class="win">
+        <svg viewBox="0 0 239 100" preserveAspectRatio="xMidYMid slice" aria-label="A prehistoric valley at dusk seen through a widescreen frame" role="img">
+          <defs>
+            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2232"/><stop offset=".72" stop-color="#6b4a3f"/><stop offset="1" stop-color="#c98a5c"/></linearGradient>
+            <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9a273"/><stop offset="1" stop-color="#3a3036"/></linearGradient>
+          </defs>
+          <rect width="239" height="100" fill="url(#sky)"/>
+          <circle cx="78" cy="61" r="9" fill="#f3c48e" opacity=".55"/>
+          <path d="M0 62 Q22 40 44 55 T92 50 T140 46 T190 52 T239 44 V100 H0Z" fill="#5a5660"/>
+          <path d="M0 70 Q30 56 58 66 T120 62 T178 66 T239 60 V100 H0Z" fill="#3c3943"/>
+          <path d="M150 74 L153 38 Q156 32 160 33 Q165 34 166 40 L169 74Z" fill="#26242b"/>
+          <path d="M156 34 Q160 30 165 35" stroke="#e7b07d" stroke-width=".8" fill="none" opacity=".8"/>
+          <ellipse cx="104" cy="80" rx="62" ry="6" fill="url(#lake)" opacity=".9"/>
+          <path d="M0 76 Q60 70 120 76 T239 74 V100 H0Z" fill="#1d1c21"/>
+          <path d="M0 100 V58 Q8 50 16 56 L26 64 Q30 72 36 100Z" fill="#0f0e11"/>
+          <path d="M239 100 V66 Q230 60 222 66 L212 78 Q208 88 204 100Z" fill="#0f0e11"/>
+        </svg>
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <div class="ph"><span class="kind" id="pKind">Gift pass</span><span class="stamp" id="pStamp">Prototype</span></div>
+      <p class="who" id="pWho">For Maya Chen</p>
+      <p class="msg" id="pMsg">“Your first film, the way the director made it.”</p>
+      <div class="perf"></div>
+      <div class="rows">
+        <div><span>Session</span><b id="pSession">Sat, Dec 12</b></div>
+        <div><span>Arrives</span><b>Spring 2027, expected</b></div>
+        <div><span>Pass code</span><b id="pCode">On confirm</b></div>
+      </div>
+      <p class="tag">The movie doesn’t end at the frame.</p>
+    </article>
+  </div>
+
+  <div>
+    <form id="f" novalidate>
+      <div class="seg" role="group" aria-label="Who is it for">
+        <button type="button" id="mMe" aria-pressed="false">For me</button>
+        <button type="button" id="mGift" aria-pressed="true">As a gift</button>
+      </div>
+      <div><label for="you">Your name</label><input type="text" id="you" autocomplete="name" maxlength="40" value="Jordan Reyes"></div>
+      <div class="giftonly"><label for="them">Their name</label><input type="text" id="them" maxlength="40" value="Maya Chen"></div>
+      <div class="giftonly"><label for="note">A note on the pass <span class="hint" id="count">0/120</span></label>
+        <textarea id="note" maxlength="120">Your first film, the way the director made it.</textarea></div>
+      <div>
+        <label id="sLbl">A seat at Beyond the Frame LA <span class="hint">· Los Angeles, venue to be announced</span></label>
+        <div class="chips" role="radiogroup" aria-labelledby="sLbl" id="sessions"></div>
+      </div>
+      <div>
+        <label id="fLbl">Pass format</label>
+        <div class="chips" role="radiogroup" aria-labelledby="fLbl" id="formats"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="upd" checked> <span>Tell me when spring 2027 shipping dates are set</span></label>
+      <div><button class="go" type="submit" id="go">Create gift pass</button><p class="err" id="err"></p></div>
+      <p class="fine">Prototype: no payment is taken and nothing you type is stored or sent.</p>
+    </form>
+
+    <div class="done" id="done" tabindex="-1">
+      <h2 id="dTitle">Gift pass ready</h2>
+      <p id="dText" style="margin:0"></p>
+      <div class="row">
+        <button class="btn2" type="button" id="copy">Copy pass code</button>
+        <button class="btn2" type="button" id="edit">Edit</button>
+        <button class="btn2" type="button" id="again">Start over</button>
+      </div>
+      <p class="fine" id="copied" style="margin-top:10px"></p>
+    </div>
+  </div>
+</div></section>
+
+<section class="band facts"><div class="wrap cols">
+  <div>
+    <h2>What a reservation is</h2>
+    <ul>
+      <li>It holds a place in line for a pair when they ship, expected spring 2027.</li>
+      <li>It isn’t a purchase and doesn’t guarantee a delivery date.</li>
+      <li>Payment, deposit, cancellation and delivery terms would come from the authorized sales channel.</li>
+      <li>A gift pass hands that place, and a seat at the LA exhibition, to someone else.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>What you’d watch</h2>
+    <ul>
+      <li>Films as their makers intended: Dolby Vision, Dolby Atmos, IMAX Enhanced.</li>
+      <li>3D films on Disney+, Disney Immersive Cinema by ILM, Lightstorm Vision releases.</li>
+      <li>More than 100 live sports events in the first year, plus Prime Video and YouTube.</li>
+    </ul>
+    <p class="src">Product details and partners as described in the course brief (Connect 2026).</p>
+  </div>
+  <div>
+    <h2>What we keep</h2>
+    <ul>
+      <li>Your recap card is made from the projection only, never a photo of you.</li>
+      <li>Filming happens only in the marked Creator Studio, and only if you say yes.</li>
+      <li>This page keeps nothing: close it and your details are gone.</li>
+    </ul>
+  </div>
+</div></section>
+</main>
+<footer class="band"><div class="wrap">Student concept for CMU 51365 Creative Technology Sprints. Not affiliated with or endorsed by Meta. Sample names and session dates are illustrative.</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const SESSIONS = [
+  {id:'d12', label:'Sat, Dec 12'}, {id:'d13', label:'Sun, Dec 13'},
+  {id:'d19', label:'Sat, Dec 19'}, {id:'d20', label:'Sun, Dec 20'}, {id:'none', label:'Not now'}
+];
+const FORMATS = [{id:'digital', label:'Digital card'}, {id:'print', label:'Printed card, pick up in LA'}];
+const S = {gift:true, session:'d12', format:'digital', code:null};
+
+const chips = (el, name, items, cur) => {
+  el.innerHTML = items.map(o =>
+    `<label class="chip"><input type="radio" name="${name}" value="${o.id}"${o.id===cur?' checked':''}><span>${o.label}</span></label>`).join('');
+};
+chips($('sessions'), 'session', SESSIONS, S.session);
+chips($('formats'), 'format', FORMATS, S.format);
+
+const clean = v => v.trim().replace(/\s+/g, ' ');
+
+function render() {
+  const you = clean($('you').value), them = clean($('them').value), note = clean($('note').value);
+  document.querySelectorAll('.giftonly').forEach(e => e.style.display = S.gift ? '' : 'none');
+  $('mGift').setAttribute('aria-pressed', S.gift); $('mMe').setAttribute('aria-pressed', !S.gift);
+  $('h').textContent = S.gift ? 'Give someone a seat beyond the frame' : 'Reserve a pair, and a seat beyond the frame';
+  $('go').textContent = S.gift ? 'Create gift pass' : 'Reserve my place';
+  $('pKind').textContent = S.gift ? 'Gift pass' : 'Reservation';
+  $('pWho').textContent = S.gift ? `For ${them || 'someone special'}${you ? ' · from ' + you : ''}` : (you || 'Your name');
+  $('pMsg').textContent = S.gift && note ? `“${note}”` : '';
+  $('pMsg').style.display = S.gift && note ? '' : 'none';
+  const s = SESSIONS.find(o => o.id === S.session);
+  $('pSession').textContent = S.session === 'none' ? 'Add later' : s.label;
+  $('pCode').textContent = S.code || 'On confirm';
+  $('pStamp').textContent = S.code ? 'Issued · prototype' : 'Prototype';
+  $('count').textContent = `${$('note').value.length}/120`;
+}
+
+function setMode(gift) { S.gift = gift; S.code = null; render(); }
+$('mGift').addEventListener('click', () => { setMode(true); history.replaceState(null, '', '#gift'); });
+$('mMe').addEventListener('click', () => { setMode(false); history.replaceState(null, '', '#reserve'); });
+['you','them','note'].forEach(id => $(id).addEventListener('input', render));
+$('sessions').addEventListener('change', e => { S.session = e.target.value; render(); });
+$('formats').addEventListener('change', e => { S.format = e.target.value; render(); });
+
+const makeCode = () => {
+  const a = 'ACDEFGHJKMNPQRTUVWXY34679';
+  let c = ''; for (let i = 0; i < 6; i++) c += a[Math.floor(Math.random() * a.length)];
+  return `BTF-${c.slice(0,3)}-${c.slice(3)}`;
+};
+
+$('f').addEventListener('submit', e => {
+  e.preventDefault();
+  const you = clean($('you').value), them = clean($('them').value);
+  if (!you) { $('err').textContent = 'Add your name.'; $('you').focus(); return; }
+  if (S.gift && !them) { $('err').textContent = 'Add their name so the pass is addressed to them.'; $('them').focus(); return; }
+  $('err').textContent = '';
+  S.code = makeCode();
+  render();
+  const sess = S.session === 'none' ? 'no exhibition seat yet' : `a seat on ${SESSIONS.find(o => o.id === S.session).label}`;
+  const fmt = S.format === 'print' ? 'a printed card to pick up in LA' : 'a digital card';
+  $('dTitle').textContent = S.gift ? `Gift pass ready for ${them}` : 'You’re in line';
+  $('dText').textContent = S.gift
+    ? `${them} gets a place in line for spring 2027, ${sess}, as ${fmt}. In this prototype nothing was reserved or charged.`
+    : `Your place in line for spring 2027 is held, with ${sess}, as ${fmt}. In this prototype nothing was reserved or charged.`;
+  $('app').classList.add('is-done');
+  $('copied').textContent = '';
+  $('done').focus();
+});
+
+$('copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(S.code); $('copied').textContent = `Copied ${S.code}`; }
+  catch { $('copied').textContent = `Your code: ${S.code}`; }
+});
+$('edit').addEventListener('click', () => { S.code = null; $('app').classList.remove('is-done'); render(); $('you').focus(); });
+$('again').addEventListener('click', () => {
+  $('f').reset(); S.code = null; S.session = 'd12'; S.format = 'digital';
+  $('you').value = ''; $('them').value = ''; $('note').value = '';
+  chips($('sessions'), 'session', SESSIONS, S.session); chips($('formats'), 'format', FORMATS, S.format);
+  $('app').classList.remove('is-done'); render(); $('you').focus();
+});
+
+const route = () => { if (location.hash === '#reserve') S.gift = false; else if (location.hash === '#gift') S.gift = true; render(); };
+window.addEventListener('hashchange', route);
+route();
+}
+</script>
+</body>
+</html>

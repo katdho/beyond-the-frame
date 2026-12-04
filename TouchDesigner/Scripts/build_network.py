@@ -2,11 +2,11 @@
 build_network.py  --  builds the whole Frame Reveal network inside TouchDesigner.
 
 Folder layout (next to your .toe):
-    td_scripts/ctrl.py  callbacks_osc.py  callbacks_udp.py  callbacks_keys.py  build_network.py
+    Scripts/ctrl.py  callbacks_osc.py  callbacks_udp.py  callbacks_keys.py  build_network.py
     assets/env_main.mp4  env_persp.mp4  env_persp2.mp4  qr.png   (all optional)
 
 Run once in the Textport (Alt+T):
-    exec(open(project.folder + '/td_scripts/build_network.py').read())
+    exec(open(project.folder + '/Scripts/build_network.py').read())
 
 Re-running rebuilds /project1/frame_reveal from scratch.
 
@@ -28,7 +28,7 @@ Signal flow
 """
 import os
 
-SCRIPT_DIR = os.path.join(project.folder, 'td_scripts')
+SCRIPT_DIR = os.path.join(project.folder, 'Scripts')
 ASSET_DIR = os.path.join(project.folder, 'assets')
 W, H = 1920, 1080
 

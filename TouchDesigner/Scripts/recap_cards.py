@@ -20,7 +20,7 @@ Runs outside TouchDesigner, with any Python 3.9+:
     python recap_cards.py --url https://YOUR-PUBLIC-LINK#gift --make-qr ../assets/qr.png   # QR for TD's end card
     python recap_cards.py --demo                                           # fake stills -> sample cards
 
-Paths default to the folder layout from the TD kit README (run from td_scripts/).
+Paths default to the folder layout from the TD kit README (run from Scripts/).
 """
 import argparse
 import os
@@ -271,7 +271,7 @@ def demo_stills(recap_dir):
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    project = os.path.dirname(here)                     # td_scripts/.. = the .toe folder
+    project = os.path.dirname(here)                     # Scripts/.. = the .toe folder
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--recaps', default=os.path.join(project, 'recaps'))
     ap.add_argument('--out', default=None, help='default: <recaps>/cards')

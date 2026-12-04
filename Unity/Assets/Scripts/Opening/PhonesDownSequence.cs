@@ -39,7 +39,7 @@ namespace BeyondTheFrame
         public Vector2Int screenResolution = new Vector2Int(1280, 720);
         [Tooltip(">1 = over-bright, 'washed-out phone in a lit room' look.")]
         public float screenBrightness = 1.2f;
-        [Tooltip("Optional tinny, phone-speaker version of the film's sound, played from the phone.")]
+        [Tooltip("The film's sound as heard from the phone. It's filtered to sound like a small speaker automatically.")]
         public AudioClip phoneAudio;
         [Range(0f, 1f)] public float phoneAudioVolume = 0.5f;
 
@@ -152,6 +152,9 @@ namespace BeyondTheFrame
             phoneSource.playOnAwake = false;
             phoneSource.spatialBlend = 1f;
             phoneSource.minDistance = 0.2f;
+            // A small phone speaker: no bass, no air. Applies to the film audio and the pings.
+            phone.AddComponent<AudioHighPassFilter>().cutoffFrequency = 600f;
+            phone.AddComponent<AudioLowPassFilter>().cutoffFrequency = 3800f;
 
             MatteUtility.SetLayerRecursive(phone.transform, headsetOnlyLayer);
         }

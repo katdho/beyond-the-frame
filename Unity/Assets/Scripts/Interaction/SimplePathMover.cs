@@ -11,12 +11,15 @@ namespace BeyondTheFrame
         public bool faceDirection = true;
         public float turnSpeed = 2f;
         public bool playOnEnable = false;
+        [Tooltip("Bool parameter set on child Animators while moving (walk) and cleared when stopped (idle).")]
+        public string movingParameter = "Moving";
 
         int index;
         bool playing;
         bool initialized;
         Vector3 startPos;
         Quaternion startRot;
+        Animator[] animators;
 
         void Awake() => CaptureStart();
         void OnEnable() { if (playOnEnable) Play(); }
@@ -34,14 +37,36 @@ namespace BeyondTheFrame
             CaptureStart();
             index = 0;
             playing = waypoints.Length > 0;
+            SetMoving(playing);
         }
 
-        public void Stop() => playing = false;
+        public void Stop()
+        {
+            playing = false;
+            SetMoving(false);
+        }
 
         public void ResetMover()
         {
             playing = false;
+            SetMoving(false);
             if (initialized) transform.SetPositionAndRotation(startPos, startRot);
+        }
+
+        void SetMoving(bool moving)
+        {
+            if (string.IsNullOrEmpty(movingParameter)) return;
+            if (animators == null || animators.Length == 0) animators = GetComponentsInChildren<Animator>(true);
+            foreach (var a in animators)
+            {
+                if (!a || !a.isActiveAndEnabled || !a.runtimeAnimatorController) continue;
+                foreach (var p in a.parameters)
+                    if (p.name == movingParameter && p.type == AnimatorControllerParameterType.Bool)
+                    {
+                        a.SetBool(movingParameter, moving);
+                        break;
+                    }
+            }
         }
 
         void Update()
@@ -70,7 +95,7 @@ namespace BeyondTheFrame
             index++;
             if (index < waypoints.Length) return;
             if (loop) index = 0;
-            else playing = false;
+            else Stop();
         }
     }
 }

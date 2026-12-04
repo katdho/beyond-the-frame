@@ -62,9 +62,11 @@ def build(source='placeholder'):
         return o
 
     def wire(dst, *srcs):
-        """Connect sources to input 0 (multi-input ops accept several)."""
+        """Connect sources to dst's next free inputs, in order.
+        Multi-input TOPs (Composite, Switch) grow a new empty connector each time one is used;
+        connecting everything to input 0 would just replace the previous source."""
         for s in srcs:
-            dst.inputConnectors[0].connect(s)
+            dst.inputConnectors[len(dst.inputs)].connect(s)
 
     custom = dict(outputresolution='custom', resolutionw=W, resolutionh=H)
 

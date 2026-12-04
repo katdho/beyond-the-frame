@@ -24,6 +24,8 @@ namespace BeyondTheFrame.EditorTools
         [MenuItem("Beyond the Frame/1. Create Valley Blockout", priority = 1)]
         public static void CreateValleyBlockout()
         {
+            var previous = GameObject.Find("BTF_Valley_Blockout");
+            if (previous) Undo.DestroyObjectImmediate(previous);   // re-running replaces it
             var root = new GameObject("BTF_Valley_Blockout");
             Undo.RegisterCreatedObjectUndo(root, "Create Valley Blockout");
 
@@ -117,7 +119,9 @@ namespace BeyondTheFrame.EditorTools
             var poi = spire.AddComponent<PointOfInterest>();
             poi.id = "spire_herd";
             poi.dwellSeconds = 2.5f;
+            if (poi.onTriggered == null) poi.onTriggered = new UnityEngine.Events.UnityEvent();
             UnityEventTools.AddPersistentListener(poi.onTriggered, reveal.Play);
+            EditorUtility.SetDirty(poi);
 
             // Sun + atmospheric fog
             Light sun = RenderSettings.sun;
@@ -172,6 +176,8 @@ namespace BeyondTheFrame.EditorTools
             var shader = Shader.Find("BeyondTheFrame/CinematicMatte");
             if (!shader) Debug.LogWarning("[BeyondTheFrame] CinematicMatte shader not found — import Shaders/CinematicMatte.shader.");
 
+            var previous = GameObject.Find("BTF_Experience");
+            if (previous) Undo.DestroyObjectImmediate(previous);   // re-running replaces it (and any broken copy)
             var root = new GameObject("BTF_Experience");
             Undo.RegisterCreatedObjectUndo(root, "Create Experience Rig");
 

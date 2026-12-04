@@ -26,9 +26,9 @@ namespace BeyondTheFrame
         [Tooltip("Only active at this viewpoint index. -1 = any viewpoint.")]
         public int onlyAtViewpoint = -1;
 
-        public UnityEvent onGazeEnter;
-        public UnityEvent onGazeExit;
-        public UnityEvent onTriggered;
+        public UnityEvent onGazeEnter = new UnityEvent();
+        public UnityEvent onGazeExit = new UnityEvent();
+        public UnityEvent onTriggered = new UnityEvent();
 
         public float Dwell { get; internal set; }
         public float DwellProgress => dwellSeconds > 0f ? Mathf.Clamp01(Dwell / dwellSeconds) : 0f;

@@ -233,6 +233,10 @@ namespace BeyondTheFrame.EditorTools
             var input = root.AddComponent<ExperienceInput>();
             input.director = director;
 
+            var roam = root.AddComponent<FreeRoam>();   // off by default: L / left stick click to explore freely
+            roam.xrOrigin = origin;
+            roam.frameMatte = matte;
+
             var osc = root.AddComponent<OscStateBroadcaster>();
             osc.director = director;
             osc.frameMatte = matte;

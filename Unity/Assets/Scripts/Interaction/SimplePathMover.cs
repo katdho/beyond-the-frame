@@ -20,6 +20,7 @@ namespace BeyondTheFrame
         Vector3 startPos;
         Quaternion startRot;
         Animator[] animators;
+        bool announced;   // animators may not be ready in OnEnable: tell them on the first Update
 
         void Awake() => CaptureStart();
         void OnEnable() { if (playOnEnable) Play(); }
@@ -37,6 +38,7 @@ namespace BeyondTheFrame
             CaptureStart();
             index = 0;
             playing = waypoints.Length > 0;
+            announced = false;
             SetMoving(playing);
         }
 
@@ -72,6 +74,7 @@ namespace BeyondTheFrame
         void Update()
         {
             if (!playing) return;
+            if (!announced) { announced = true; SetMoving(true); }
             Transform wp = waypoints[index];
             if (!wp) { Advance(); return; }
 

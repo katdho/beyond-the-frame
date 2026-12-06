@@ -75,7 +75,7 @@ namespace BeyondTheFrame.EditorTools
 
         Texture2D sky;
         readonly TexSet[] layers = { new TexSet("forest_ground_06", 7f), new TexSet("rock_path", 10f), new TexSet("brown_mud_03", 6f) };
-        readonly List<GameObject> trees = new List<GameObject>(), plants = new List<GameObject>(), rocks = new List<GameObject>();
+        readonly List<GameObject> trees = new List<GameObject>(), plants = new List<GameObject>(), rocks = new List<GameObject>(), grass = new List<GameObject>();
         readonly List<GameObject> sauropods = new List<GameObject>(), herbivores = new List<GameObject>(), carnivores = new List<GameObject>();
         AudioClip soundtrack, wind, water, jungle, footsteps, rumble, rustle, revealStinger, returnStinger, notification;
         readonly List<AudioClip> roars = new List<AudioClip>();
@@ -84,7 +84,7 @@ namespace BeyondTheFrame.EditorTools
 
         bool allowNonCommercial = true;   // class use: NonCommercial licences are fine (credit still required)
         bool hideBlockout = true;
-        int seed = 1993, treeCount = 220, plantCount = 380, rockCount = 60;
+        int seed = 1993, treeCount = 650, plantCount = 1200, groundCount = 1600, rockCount = 120, dinoCount = 18;
         readonly HashSet<GameObject> excluded = new HashSet<GameObject>();
         bool showModelList;
         float dinoYawOffset;
@@ -93,9 +93,9 @@ namespace BeyondTheFrame.EditorTools
         static readonly string[] TreeKeys = { "tree", "pine", "palm" };
         static readonly string[] PlantKeys = { "fern", "plant", "bush", "shrub" };
         static readonly string[] RockKeys = { "rock", "boulder", "stone", "cliff" };
-        static readonly string[] SkipKeys = { "birch", "cherry", "flower", "mushroom", "petal", "clover", "pebble", "dead", "stump", "rockpath", "path", "grass" };
+        static readonly string[] SkipKeys = { "birch", "cherry", "flower", "mushroom", "petal", "clover", "pebble", "dead", "stump", "rockpath", "path" };
         // found but off by default (tick them in the window to use them): colourful or non-prehistoric looks
-        static readonly string[] DefaultOffKeys = { "twisted", "plant_7", "commontree" };
+        static readonly string[] DefaultOffKeys = { "twisted", "plant_7", "commontree", "bush" };
         static readonly string[] FoliageTexKeys = { "leaf", "leaves", "grass", "fern", "flower", "petal" };
         static readonly string[] SauropodKeys = { "apatosaurus", "brachiosaurus", "diplodocus", "brontosaurus", "sauropod", "longneck" };
         static readonly string[] HerbivoreKeys = { "parasaurolophus", "stegosaurus", "triceratops", "ankylosaurus", "iguanodon" };
@@ -134,10 +134,11 @@ namespace BeyondTheFrame.EditorTools
             ListLine("Trees", trees);
             ListLine("Ferns / plants", plants);
             ListLine("Rocks", rocks);
+            ListLine("Ground cover (grass)", grass);
             showModelList = EditorGUILayout.Foldout(showModelList, "Choose which trees, plants and rocks to use", true);
             if (showModelList)
             {
-                foreach (var (label, list) in new[] { ("Trees", trees), ("Ferns / plants", plants), ("Rocks", rocks) })
+                foreach (var (label, list) in new[] { ("Trees", trees), ("Ferns / plants", plants), ("Ground cover", grass), ("Rocks", rocks) })
                 {
                     EditorGUILayout.LabelField(label, EditorStyles.miniBoldLabel);
                     foreach (var m in list)
@@ -172,9 +173,11 @@ namespace BeyondTheFrame.EditorTools
             Header("Build settings");
             hideBlockout = EditorGUILayout.Toggle("Hide blockout shapes", hideBlockout);
             seed = EditorGUILayout.IntField("Random seed", seed);
-            treeCount = EditorGUILayout.IntSlider("Trees (in groves)", treeCount, 0, 800);
-            plantCount = EditorGUILayout.IntSlider("Ferns / plants", plantCount, 0, 1500);
-            rockCount = EditorGUILayout.IntSlider("Boulders", rockCount, 0, 300);
+            treeCount = EditorGUILayout.IntSlider("Trees (in groves)", treeCount, 0, 2000);
+            plantCount = EditorGUILayout.IntSlider("Ferns / plants", plantCount, 0, 3000);
+            groundCount = EditorGUILayout.IntSlider("Grass tufts", groundCount, 0, 5000);
+            rockCount = EditorGUILayout.IntSlider("Boulders", rockCount, 0, 400);
+            dinoCount = EditorGUILayout.IntSlider("Ambient dinosaurs", dinoCount, 0, 60);
 
             EditorGUILayout.Space(8);
             if (GUILayout.Button("Build art and audio into the scene", GUILayout.Height(34))) Build();
@@ -231,7 +234,7 @@ namespace BeyondTheFrame.EditorTools
             }
 
             // models (FBX/OBJ); one per name, FBX preferred
-            trees.Clear(); plants.Clear(); rocks.Clear(); sauropods.Clear(); herbivores.Clear(); carnivores.Clear();
+            trees.Clear(); plants.Clear(); rocks.Clear(); grass.Clear(); sauropods.Clear(); herbivores.Clear(); carnivores.Clear();
             var models = FindPaths("t:Model")
                 .GroupBy(FileKey)
                 .Select(g => g.OrderBy(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) ? 0 : 1).First());
@@ -245,6 +248,7 @@ namespace BeyondTheFrame.EditorTools
                 else if (HasAny(k, CarnivoreKeys)) carnivores.Add(go);
                 else if (full.Contains("dino")) herbivores.Add(go);           // unknown species in a dino pack
                 else if (HasAny(k, SkipKeys)) continue;
+                else if (k.Contains("grass")) grass.Add(go);
                 else if (UsesTexture(go, "flower", "mushroom", "petal")) continue;     // flowering plants: not prehistoric
                 else if (HasAny(k, TreeKeys)) trees.Add(go);
                 else if (HasAny(k, PlantKeys)) plants.Add(go);
@@ -255,7 +259,7 @@ namespace BeyondTheFrame.EditorTools
                 }
             }
             excluded.Clear();
-            foreach (var m in trees.Concat(plants).Concat(rocks))
+            foreach (var m in trees.Concat(plants).Concat(rocks).Concat(grass))
                 if (HasAny(m.name.ToLowerInvariant(), DefaultOffKeys)) excluded.Add(m);
             // never leave a group empty because of the defaults
             if (trees.Count > 0 && trees.All(excluded.Contains)) trees.ForEach(t => excluded.Remove(t));
@@ -298,11 +302,12 @@ namespace BeyondTheFrame.EditorTools
         {
             log.Clear();
             rng = new Random(seed);
-            cutoutCache.Clear();
+            matCache.Clear();
             Folder(Gen); Folder(Gen + "/Anim");
 
             var old = GameObject.Find("BTF_Art");
             if (old) Undo.DestroyObjectImmediate(old);
+            if (AssetDatabase.IsValidFolder(Gen + "/Materials")) AssetDatabase.DeleteAsset(Gen + "/Materials");   // old art is gone, so its materials can go
             var root = new GameObject("BTF_Art");
             Undo.RegisterCreatedObjectUndo(root, "Build Beyond the Frame art");
 
@@ -376,6 +381,11 @@ namespace BeyondTheFrame.EditorTools
             Replace(mat, Gen + "/BTF_Sky.mat");
             RenderSettings.skybox = mat;
             RenderSettings.ambientMode = AmbientMode.Skybox;
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = new Color(0.72f, 0.80f, 0.86f);   // pale sky haze instead of flat grey
+            RenderSettings.fogStartDistance = 180f;
+            RenderSettings.fogEndDistance = 2600f;
             DynamicGI.UpdateEnvironment();
             log.Add($"Sky: {sky.name}. Tune exposure/rotation on Generated/BTF_Sky.mat; match the sun light to the sky's sun.");
         }
@@ -545,8 +555,10 @@ namespace BeyondTheFrame.EditorTools
             return go;
         }
 
-        // ── leaves: alpha-clipped and double-sided, so leaf cards don't render as white triangles ──
-        readonly Dictionary<Material, Material> cutoutCache = new Dictionary<Material, Material>();
+        // ── materials: leaves alpha-clipped + double-sided, and anything not URP converted to URP Lit ──
+        // Keyed by name + texture so models that share a material name share ONE fixed copy
+        // (saving copies by name alone made later models delete earlier ones' materials -> magenta).
+        readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
 
         static bool NeedsCutout(Material m)
         {
@@ -557,20 +569,42 @@ namespace BeyondTheFrame.EditorTools
             return HasAny(tex.name.ToLowerInvariant(), FoliageTexKeys);
         }
 
-        Material Cutout(Material src)
+        static bool IsUrp(Material m) => m && m.shader && m.shader.isSupported && m.shader.name.StartsWith("Universal Render Pipeline");
+
+        Material FixMaterial(Material src)
         {
-            if (cutoutCache.TryGetValue(src, out var m)) return m;
-            m = new Material(src) { name = src.name + "_Cutout" };
-            if (m.HasProperty("_AlphaClip")) m.SetFloat("_AlphaClip", 1f);
-            if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0.45f);
-            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);                 // leaves visible from both sides
-            m.EnableKeyword("_ALPHATEST_ON");
-            m.SetOverrideTag("RenderType", "TransparentCutout");
-            m.renderQueue = (int)RenderQueue.AlphaTest;
+            if (!src) return src;
+            bool cut = NeedsCutout(src), urp = IsUrp(src);
+            if (!cut && urp) return src;
+            string key = $"{src.name}|{(src.mainTexture ? src.mainTexture.name : "none")}|{(cut ? "cut" : "opaque")}";
+            if (matCache.TryGetValue(key, out var m)) return m;
+
+            if (urp) m = new Material(src);
+            else
+            {
+                m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+                if (src.mainTexture) m.SetTexture("_BaseMap", src.mainTexture);
+                if (src.HasProperty("_Color")) m.SetColor("_BaseColor", src.GetColor("_Color"));
+                if (src.HasProperty("_BumpMap") && src.GetTexture("_BumpMap"))
+                {
+                    m.SetTexture("_BumpMap", src.GetTexture("_BumpMap"));
+                    m.EnableKeyword("_NORMALMAP");
+                }
+                m.SetFloat("_Smoothness", 0.1f);
+            }
+            if (cut)
+            {
+                m.SetFloat("_AlphaClip", 1f);
+                m.SetFloat("_Cutoff", 0.45f);
+                m.SetFloat("_Cull", 0f);                         // leaves visible from both sides
+                m.EnableKeyword("_ALPHATEST_ON");
+                m.SetOverrideTag("RenderType", "TransparentCutout");
+                m.renderQueue = (int)RenderQueue.AlphaTest;
+            }
+            m.name = Regex.Replace(key, @"[^A-Za-z0-9_\-]", "_");
             Folder(Gen + "/Materials");
-            string safe = Regex.Replace(src.name, @"[^A-Za-z0-9_\-]", "_");
-            Replace(m, $"{Gen}/Materials/{safe}_Cutout.mat");
-            return cutoutCache[src] = m;
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{Gen}/Materials/{m.name}.mat"));
+            return matCache[key] = m;
         }
 
         void FixFoliage(GameObject go)
@@ -580,7 +614,10 @@ namespace BeyondTheFrame.EditorTools
                 var mats = r.sharedMaterials;
                 bool changed = false;
                 for (int i = 0; i < mats.Length; i++)
-                    if (NeedsCutout(mats[i])) { mats[i] = Cutout(mats[i]); changed = true; }
+                {
+                    var f = FixMaterial(mats[i]);
+                    if (f != mats[i]) { mats[i] = f; changed = true; }
+                }
                 if (changed) r.sharedMaterials = mats;
             }
         }
@@ -719,7 +756,7 @@ namespace BeyondTheFrame.EditorTools
             var groves = new List<(Vector2 c, float r)>();
             if (families.Count > 0)
             {
-                int target = Mathf.Max(1, treeCount / 12);
+                int target = Mathf.Max(1, treeCount / 14);
                 for (int i = 0; i < target * 40 && groves.Count < target; i++)
                 {
                     // most groves on the valley floor, some on the lower slopes, a few behind the overlook
@@ -728,22 +765,22 @@ namespace BeyondTheFrame.EditorTools
                     if (zone == 4) c = new Vector2(Range(-220f, 220f), Range(-260f, -60f));
                     else if (zone == 3) { float a = Range(0f, Mathf.PI * 2f); c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(480f, 640f); }
                     else c = new Vector2(Range(-460f, 460f), Range(110f, 760f));
-                    float r = Range(28f, 60f);
-                    if (!OpenGround(c.x, c.y, 80f) || Ground(c.x, c.y) > 90f) continue;
+                    float r = Range(32f, 85f);
+                    if (!OpenGround(c.x, c.y, 80f) || Ground(c.x, c.y) > 140f) continue;
                     if (c.y > 0f && ViewAngle(c.x, c.y) < 8f && c.y < 480f) continue;   // keep the centre of the shot (lake, spire) open
-                    if (groves.Any(o => Vector2.Distance(o.c, c) < o.r + r + 40f)) continue;  // clearings between groves
+                    if (groves.Any(o => Vector2.Distance(o.c, c) < o.r + r + 25f)) continue;  // clearings between groves
                     groves.Add((c, r));
                 }
 
                 foreach (var (c, r) in groves)
                 {
                     var fam = Any(families);
-                    var pts = Scatter(c, r, Mathf.Max(4, (int)(treeCount / (float)groves.Count * Range(0.7f, 1.3f))), 7f);
+                    var pts = Scatter(c, r, Mathf.Max(6, (int)(treeCount / (float)groves.Count * Range(0.7f, 1.3f))), 6f);
                     foreach (var p in pts)
                     {
                         if (!OpenGround(p.x, p.y, 70f)) continue;
                         float centreness = 1f - Vector2.Distance(p, c) / r;            // taller in the middle of a grove
-                        float h = Mathf.Lerp(10f, 19f, centreness) * Range(0.85f, 1.15f);
+                        float h = Mathf.Lerp(13f, 26f, centreness) * Range(0.85f, 1.15f);
                         Place(Any(fam), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.3f, p.y), h, Range(0, 360));
                         nt++;
                     }
@@ -772,17 +809,17 @@ namespace BeyondTheFrame.EditorTools
                 foreach (var (c, r) in groves)
                 {
                     if (np >= budget) break;
-                    for (int i = 0; i < 18 && np < budget; i++)
+                    for (int i = 0; i < 34 && np < budget; i++)
                     {
                         float a = Range(0f, Mathf.PI * 2f), d = r * Range(0.7f, 1.35f);
                         var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
                         if (!OpenGround(p.x, p.y, 70f)) continue;
-                        Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.8f, 3.6f), Range(0, 360));
+                        Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(2.0f, 4.5f), Range(0, 360));
                         np++;
                     }
                 }
                 // clumps along the lake shore and on the overlook (sides and behind, not in the shot)
-                for (int k = 0; k < 60 && np < budget; k++)
+                for (int k = 0; k < 220 && np < budget; k++)
                 {
                     Vector2 ctr;
                     if (k % 2 == 0)
@@ -804,8 +841,42 @@ namespace BeyondTheFrame.EditorTools
                     }
                 }
             }
+            // grass tufts: patches on the overlook (beside/behind you), along grove edges, the lake shore and the meadows
+            var useGrass = Use(grass);
+            int ng = 0;
+            if (useGrass.Count > 0)
+                for (int k = 0; k < groundCount && ng < groundCount; k++)
+                {
+                    Vector2 ctr;
+                    int zone = k % 4;
+                    if (zone == 0)
+                    {
+                        ctr = new Vector2(Range(-120f, 120f), Range(-120f, 9f));
+                        if (ctr.y > -3f && ViewAngle(ctr.x, ctr.y) < 35f) continue;   // the floor of the shot stays clean
+                    }
+                    else if (zone == 1 && groves.Count > 0)
+                    {
+                        var (gc, gr) = Any(groves);
+                        float a = Range(0f, Mathf.PI * 2f);
+                        ctr = gc + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * gr * Range(0.8f, 1.6f);
+                    }
+                    else if (zone == 2)
+                    {
+                        float a = Range(0f, Mathf.PI * 2f);
+                        ctr = LakeCentre + new Vector2(Mathf.Cos(a) * LakeRadii.x, Mathf.Sin(a) * LakeRadii.y) * Mathf.Sqrt(Range(1.4f, 2.2f));
+                    }
+                    else ctr = new Vector2(Range(-460f, 460f), Range(90f, 720f));
+                    foreach (var p in Scatter(ctr, Range(4f, 10f), rng.Next(6, 14), 1.1f))
+                    {
+                        if (ng >= groundCount) break;
+                        if (LakeE(p.x, p.y) < 1.3f || Steepness(p.x, p.y) > 30f || p.sqrMagnitude < 4f) continue;
+                        Place(Any(useGrass), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.03f, p.y), Range(0.5f, 1.1f), Range(0, 360));
+                        ng++;
+                    }
+                }
+
             if (useTrees.Count == 0) log.Add("No tree models selected (looked for: " + string.Join(", ", TreeKeys) + ").");
-            log.Add($"Vegetation: {nt} trees in {groves.Count} groves, {np} ferns/plants in clumps.");
+            log.Add($"Vegetation: {nt} trees in {groves.Count} groves, {np} ferns/plants, {ng} grass tufts.");
         }
 
         // ── dinosaurs ──
@@ -858,6 +929,7 @@ namespace BeyondTheFrame.EditorTools
             if (b.size.y > 1e-3f) go.transform.localScale *= height / b.size.y;
             b = WorldBounds(go);
             go.transform.position += Vector3.up * (parent.position.y - b.min.y);
+            FixFoliage(go);   // converts non-URP materials (avoids magenta dinosaurs)
             var anim = go.GetComponentInChildren<Animator>();
             if (!anim) anim = go.AddComponent<Animator>();   // explicit check: Unity's fake-null breaks ??
             anim.runtimeAnimatorController = ctrls[model];
@@ -948,6 +1020,74 @@ namespace BeyondTheFrame.EditorTools
                 }
             }
             log.Add($"Grazers: {spots.Length} by the lake.");
+
+            // ambient life: grazing groups, a few groups that wander slowly, and big sauropods in the distance
+            var amb = new GameObject("Ambient_Dinos").transform; amb.SetParent(root, false);
+            var any = sauropods.Concat(herbivores).ToList();
+            int made = 0, groups = 0;
+            for (int gi = 0; made < dinoCount && gi < dinoCount * 8; gi++)
+            {
+                bool far = gi % 4 == 3;
+                Vector2 c;
+                if (far)
+                {
+                    float a = Range(0f, Mathf.PI * 2f);
+                    c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(380f, 540f);
+                }
+                else c = new Vector2(Range(-430f, 430f), Range(130f, 680f));
+                if (!OpenGround(c.x, c.y, 90f) || Ground(c.x, c.y) > 110f) continue;
+                var model = far && sauropods.Count > 0 ? Any(sauropods) : Any(any);
+                bool big = sauropods.Contains(model);
+                bool wander = groups % 3 == 0;
+                var grp = new GameObject(wander ? "Wandering_Group" : "Grazing_Group").transform;
+                grp.SetParent(amb, false);
+                grp.position = new Vector3(c.x, Ground(c.x, c.y), c.y);
+                grp.rotation = Quaternion.Euler(0f, Range(0f, 360f), 0f);
+                int n = Mathf.Min(rng.Next(2, 6), dinoCount - made);
+                foreach (var p in Scatter(Vector2.zero, big ? 26f : 14f, n, big ? 14f : 7f))
+                {
+                    var spot = new GameObject("Dino").transform;
+                    spot.SetParent(grp, false);
+                    spot.localPosition = new Vector3(p.x, 0f, p.y);
+                    spot.localRotation = Quaternion.Euler(0f, wander ? Range(-12f, 12f) : Range(0f, 360f), 0f);
+                    spot.position = new Vector3(spot.position.x, Ground(spot.position.x, spot.position.z), spot.position.z);
+                    Dino(model, spot, big ? Range(10f, 13.5f) : Range(4f, 5.5f), ctrls);
+                    made++;
+                }
+                if (wander)
+                {
+                    // a slow loop between three nearby points
+                    var wps = new List<Transform>();
+                    for (int w = 0; w < 3; w++)
+                    {
+                        float a = w * 2.1f + Range(-0.3f, 0.3f);
+                        var q = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(40f, 70f);
+                        if (!OpenGround(q.x, q.y, 70f)) q = c;
+                        var wp = new GameObject("Waypoint").transform;
+                        wp.SetParent(amb, false);
+                        wp.position = new Vector3(q.x, Ground(q.x, q.y), q.y);
+                        wps.Add(wp);
+                    }
+                    var mover = grp.gameObject.AddComponent<SimplePathMover>();
+                    mover.waypoints = wps.ToArray();
+                    mover.speed = big ? 1.8f : 2.4f;
+                    mover.loop = true;
+                    mover.playOnEnable = true;
+                    mover.turnSpeed = 1.2f;
+                }
+                if (roars.Count > 0 && groups % 2 == 0)
+                {
+                    var callGo = new GameObject("Calls");
+                    callGo.transform.SetParent(grp, false);
+                    Source3D(callGo, null, big ? 200f : 90f, 1600f, 0.6f, false);
+                    var e = callGo.AddComponent<CreatureCallEmitter>();
+                    e.calls = roars.ToArray(); e.interval = new Vector2(25f, 55f); e.volume = 0.6f;
+                    e.pitchRange = big ? new Vector2(0.55f, 0.7f) : new Vector2(0.8f, 1.05f);
+                    e.activeStates = WorldOpen;
+                }
+                groups++;
+            }
+            log.Add($"Ambient dinosaurs: {made} in {groups} groups (some wandering, some far away).");
 
             // unseen callers far out in the valley: the world is bigger than the frame
             if (roars.Count > 0)

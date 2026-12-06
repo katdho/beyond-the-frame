@@ -1,26 +1,33 @@
 using Unity.XR.CoreUtils;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 namespace BeyondTheFrame
 {
     /// <summary>
-    /// FREE ROAM: for exploring and checking the scene in the headset (or with the keyboard).
-    /// Head tracking always works; this adds thumbstick movement. It's OFF by default so visitors
-    /// stay on the filmmaker's viewpoints. Turning it on also opens the frame fully.
+    /// FREE ROAM: explore the scene in the headset, or from the PC keyboard and mouse.
+    /// Head tracking always works. Touching any movement key switches free roam on
+    /// (it also opens the frame fully). Controllers need the toggle, so visitors
+    /// stay on the filmmaker's viewpoints unless you switch it on.
     ///
-    ///   Toggle free roam       Left thumbstick click     L
-    ///   Move                   Left thumbstick           W A S D (direction you're looking)
-    ///   Turn (snap 30°)        Right thumbstick ←/→      ← / →
-    ///   Up / down (fly mode)   Right thumbstick ↑/↓      ↑ / ↓
-    ///   Move faster            Either grip               Left Shift
-    ///   Walk ↔ fly             Right thumbstick click    G
+    ///   Keyboard / mouse (click the Game view first)       Quest controllers
+    ///   W A S D            move (where you're looking)     left thumbstick (after toggle)
+    ///   ↑ ↓                move forward / back
+    ///   ← →                turn                            right thumbstick ← → (snap 30°)
+    ///   Q / E              down / up (switches to fly)     right thumbstick ↑ ↓ (fly mode)
+    ///   Shift              6× faster                       either grip
+    ///   Right mouse drag   look around (pitch only without a headset)
+    ///   G                  walk ↔ fly                      right thumbstick click
+    ///   L                  free roam on / off              left thumbstick click
     /// </summary>
     public class FreeRoam : MonoBehaviour
     {
         public XROrigin xrOrigin;
         public CinematicFrameMatte frameMatte;
         public bool startActive = false;
+        [Tooltip("Keyboard/mouse movement works without pressing L first (switches free roam on automatically).")]
+        public bool keyboardAlwaysOn = true;
 
         [Header("Movement")]
         public float speed = 4f;
@@ -28,33 +35,42 @@ namespace BeyondTheFrame
         public float fastMultiplier = 6f;
         public float verticalSpeed = 4f;
         public float snapTurnDegrees = 30f;
+        [Tooltip("Keyboard turn speed, degrees per second.")]
+        public float keyTurnSpeed = 90f;
+        public float mouseSensitivity = 0.12f;
         [Tooltip("Walk: feet follow the terrain. Off = fly freely.")]
         public bool followGround = true;
 
         public bool IsActive { get; private set; }
 
-        InputAction move, look, fast, toggle, mode;
+        InputAction xrMove, xrLook, fast, toggle, mode, keyMove, keyArrows, keyFly;
         bool turnReady = true;
+        float pitch;
 
         void Awake()
         {
             if (!xrOrigin) xrOrigin = FindFirstObjectByType<XROrigin>();
             if (!frameMatte) frameMatte = FindFirstObjectByType<CinematicFrameMatte>();
 
-            move = new InputAction("Move", InputActionType.Value);
-            move.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
-            move.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s")
-                .With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
+            xrMove = new InputAction("XRMove", InputActionType.Value);
+            xrMove.AddBinding("<XRController>{LeftHand}/{Primary2DAxis}");
+            xrLook = new InputAction("XRTurnFly", InputActionType.Value);
+            xrLook.AddBinding("<XRController>{RightHand}/{Primary2DAxis}");
 
-            look = new InputAction("TurnFly", InputActionType.Value);
-            look.AddBinding("<XRController>{RightHand}/{Primary2DAxis}");
-            look.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/upArrow").With("Down", "<Keyboard>/downArrow")
+            keyMove = new InputAction("KeyMove", InputActionType.Value);
+            keyMove.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/w").With("Down", "<Keyboard>/s")
+                .With("Left", "<Keyboard>/a").With("Right", "<Keyboard>/d");
+            keyArrows = new InputAction("KeyArrows", InputActionType.Value);
+            keyArrows.AddCompositeBinding("2DVector").With("Up", "<Keyboard>/upArrow").With("Down", "<Keyboard>/downArrow")
                 .With("Left", "<Keyboard>/leftArrow").With("Right", "<Keyboard>/rightArrow");
+            keyFly = new InputAction("KeyFly", InputActionType.Value);
+            keyFly.AddCompositeBinding("1DAxis").With("Negative", "<Keyboard>/q").With("Positive", "<Keyboard>/e");
 
             fast = new InputAction("Fast", InputActionType.Button);
             fast.AddBinding("<XRController>{LeftHand}/{GripButton}");
             fast.AddBinding("<XRController>{RightHand}/{GripButton}");
             fast.AddBinding("<Keyboard>/leftShift");
+            fast.AddBinding("<Keyboard>/rightShift");
 
             toggle = new InputAction("ToggleFreeRoam", InputActionType.Button);
             toggle.AddBinding("<XRController>{LeftHand}/{Primary2DAxisClick}");
@@ -65,8 +81,9 @@ namespace BeyondTheFrame
             mode.AddBinding("<Keyboard>/g");
         }
 
-        void OnEnable() { move.Enable(); look.Enable(); fast.Enable(); toggle.Enable(); mode.Enable(); }
-        void OnDisable() { move.Disable(); look.Disable(); fast.Disable(); toggle.Disable(); mode.Disable(); }
+        InputAction[] All => new[] { xrMove, xrLook, fast, toggle, mode, keyMove, keyArrows, keyFly };
+        void OnEnable() { foreach (var a in All) a.Enable(); }
+        void OnDisable() { foreach (var a in All) a.Disable(); }
 
         void Start() { if (startActive) SetActive(true); }
 
@@ -80,12 +97,21 @@ namespace BeyondTheFrame
         void Update()
         {
             if (toggle.WasPressedThisFrame()) SetActive(!IsActive);
-            if (!IsActive || !xrOrigin || !xrOrigin.Camera) return;
+            if (!xrOrigin || !xrOrigin.Camera) return;
+
+            Vector2 km = keyMove.ReadValue<Vector2>(), ka = keyArrows.ReadValue<Vector2>();
+            float kf = keyFly.ReadValue<float>();
+            bool rmb = Mouse.current != null && Mouse.current.rightButton.isPressed;
+            bool keyboardUsed = km.sqrMagnitude > 0.01f || ka.sqrMagnitude > 0.01f || Mathf.Abs(kf) > 0.01f || rmb;
+            if (keyboardAlwaysOn && keyboardUsed && !IsActive) SetActive(true);
+            if (!IsActive) return;
+
             if (mode.WasPressedThisFrame())
             {
                 followGround = !followGround;
                 Debug.Log($"[BeyondTheFrame] Free roam: {(followGround ? "walk" : "fly")}");
             }
+            if (Mathf.Abs(kf) > 0.01f && followGround) followGround = false;   // Q/E means you want to fly
 
             Transform cam = xrOrigin.Camera.transform;
             Transform rig = xrOrigin.transform;
@@ -93,7 +119,8 @@ namespace BeyondTheFrame
             float mult = fast.IsPressed() ? fastMultiplier : 1f;
 
             // move in the direction you're looking (flattened when walking)
-            Vector2 m = move.ReadValue<Vector2>();
+            Vector2 m = xrMove.ReadValue<Vector2>() + km + new Vector2(0f, ka.y);
+            if (m.sqrMagnitude > 1f) m.Normalize();
             if (m.sqrMagnitude > 0.02f)
             {
                 Vector3 fwd = followGround ? Vector3.ProjectOnPlane(cam.forward, Vector3.up).normalized : cam.forward;
@@ -101,15 +128,29 @@ namespace BeyondTheFrame
                 rig.position += (fwd * m.y + right * m.x) * speed * mult * dt;
             }
 
-            // right stick: snap turn left/right, fly up/down
-            Vector2 l = look.ReadValue<Vector2>();
+            // turning: controller snap turn, keyboard smooth turn, mouse drag
+            Vector2 l = xrLook.ReadValue<Vector2>();
             if (turnReady && Mathf.Abs(l.x) > 0.7f)
             {
                 xrOrigin.RotateAroundCameraUsingOriginUp(Mathf.Sign(l.x) * snapTurnDegrees);
                 turnReady = false;
             }
             else if (Mathf.Abs(l.x) < 0.3f) turnReady = true;
-            if (!followGround && Mathf.Abs(l.y) > 0.2f) rig.position += Vector3.up * l.y * verticalSpeed * mult * dt;
+            if (Mathf.Abs(ka.x) > 0.01f) xrOrigin.RotateAroundCameraUsingOriginUp(ka.x * keyTurnSpeed * dt);
+            if (rmb)
+            {
+                Vector2 d = Mouse.current.delta.ReadValue() * mouseSensitivity;
+                xrOrigin.RotateAroundCameraUsingOriginUp(d.x);
+                if (!XRSettings.isDeviceActive && xrOrigin.CameraFloorOffsetObject)   // no headset: mouse also tilts the view
+                {
+                    pitch = Mathf.Clamp(pitch - d.y, -80f, 80f);
+                    xrOrigin.CameraFloorOffsetObject.transform.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                }
+            }
+
+            // up / down
+            float up = kf + (!followGround && Mathf.Abs(l.y) > 0.2f ? l.y : 0f);
+            if (!followGround && Mathf.Abs(up) > 0.01f) rig.position += Vector3.up * up * verticalSpeed * mult * dt;
 
             // walking: keep your feet on the terrain
             if (followGround &&

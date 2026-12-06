@@ -74,7 +74,8 @@ namespace BeyondTheFrame.EditorTools
         }
 
         Texture2D sky;
-        readonly TexSet[] layers = { new TexSet("forest_ground_06", 7f), new TexSet("rock_path", 10f), new TexSet("brown_mud_03", 6f) };
+        // roles, in this order: 0 ground, 1 rock, 2 mud, 3 grass (the grass one is found by name, e.g. Poly Haven "aerial_grass_rock")
+        readonly TexSet[] layers = { new TexSet("forest_ground_06", 7f), new TexSet("rock_path", 10f), new TexSet("brown_mud_03", 6f), new TexSet("", 8f) };
         readonly List<GameObject> trees = new List<GameObject>(), plants = new List<GameObject>(), rocks = new List<GameObject>(), grass = new List<GameObject>();
         readonly List<GameObject> sauropods = new List<GameObject>(), herbivores = new List<GameObject>(), carnivores = new List<GameObject>();
         AudioClip soundtrack, wind, water, jungle, footsteps, rumble, rustle, revealStinger, returnStinger, notification;
@@ -84,18 +85,19 @@ namespace BeyondTheFrame.EditorTools
 
         bool allowNonCommercial = true;   // class use: NonCommercial licences are fine (credit still required)
         bool hideBlockout = true;
-        int seed = 1993, treeCount = 650, plantCount = 1200, groundCount = 1600, rockCount = 120, dinoCount = 18;
+        int seed = 1993, treeCount = 1100, plantCount = 2000, groundCount = 2800, rockCount = 160, dinoCount = 40;
+        bool includePredators = true;
         readonly HashSet<GameObject> excluded = new HashSet<GameObject>();
         bool showModelList;
         float dinoYawOffset;
         Vector2 scroll;
 
-        static readonly string[] TreeKeys = { "tree", "pine", "palm" };
-        static readonly string[] PlantKeys = { "fern", "plant", "bush", "shrub" };
+        static readonly string[] TreeKeys = { "tree", "pine", "palm", "willow", "fir", "spruce", "conifer" };
+        static readonly string[] PlantKeys = { "fern", "plant", "bush", "shrub", "reed", "cattail", "leaf", "leaves" };
         static readonly string[] RockKeys = { "rock", "boulder", "stone", "cliff" };
-        static readonly string[] SkipKeys = { "birch", "cherry", "flower", "mushroom", "petal", "clover", "pebble", "dead", "stump", "rockpath", "path" };
+        static readonly string[] SkipKeys = { "birch", "cherry", "flower", "mushroom", "petal", "clover", "pebble", "dead", "stump", "rockpath", "path", "cactus", "lilypad", "log", "fence" };
         // found but off by default (tick them in the window to use them): colourful or non-prehistoric looks
-        static readonly string[] DefaultOffKeys = { "twisted", "plant_7", "commontree", "bush" };
+        static readonly string[] DefaultOffKeys = { "autumn", "snow", "winter" };   // plus anything whose leaves aren't green (checked by colour)
         static readonly string[] FoliageTexKeys = { "leaf", "leaves", "grass", "fern", "flower", "petal" };
         static readonly string[] SauropodKeys = { "apatosaurus", "brachiosaurus", "diplodocus", "brontosaurus", "sauropod", "longneck" };
         static readonly string[] HerbivoreKeys = { "parasaurolophus", "stegosaurus", "triceratops", "ankylosaurus", "iguanodon" };
@@ -124,7 +126,7 @@ namespace BeyondTheFrame.EditorTools
             Header("Terrain layers (diffuse + normal)");
             foreach (var l in layers)
             {
-                EditorGUILayout.LabelField(l.baseName, EditorStyles.miniBoldLabel);
+                EditorGUILayout.LabelField(string.IsNullOrEmpty(l.baseName) ? "grass (optional: any texture with 'grass' + 'diff' in its name)" : l.baseName, EditorStyles.miniBoldLabel);
                 l.diffuse = (Texture2D)EditorGUILayout.ObjectField("  Diffuse", l.diffuse, typeof(Texture2D), false);
                 l.normal = (Texture2D)EditorGUILayout.ObjectField("  Normal", l.normal, typeof(Texture2D), false);
                 l.tile = EditorGUILayout.FloatField("  Tile size (m)", l.tile);
@@ -150,7 +152,7 @@ namespace BeyondTheFrame.EditorTools
             }
             ListLine("Sauropods (herd)", sauropods);
             ListLine("Other herbivores", herbivores);
-            ListLine("Carnivores (not used)", carnivores);
+            ListLine("Carnivores (predators option)", carnivores);
             dinoYawOffset = EditorGUILayout.FloatField(new GUIContent("Dino yaw offset", "Set 180 if the dinosaurs walk backwards."), dinoYawOffset);
 
             Header("Audio");
@@ -177,7 +179,8 @@ namespace BeyondTheFrame.EditorTools
             plantCount = EditorGUILayout.IntSlider("Ferns / plants", plantCount, 0, 3000);
             groundCount = EditorGUILayout.IntSlider("Grass tufts", groundCount, 0, 5000);
             rockCount = EditorGUILayout.IntSlider("Boulders", rockCount, 0, 400);
-            dinoCount = EditorGUILayout.IntSlider("Ambient dinosaurs", dinoCount, 0, 60);
+            dinoCount = EditorGUILayout.IntSlider("Ambient dinosaurs", dinoCount, 0, 100);
+            includePredators = EditorGUILayout.Toggle("Predators (far from herds)", includePredators);
 
             EditorGUILayout.Space(8);
             if (GUILayout.Button("Build art and audio into the scene", GUILayout.Height(34))) Build();
@@ -209,6 +212,54 @@ namespace BeyondTheFrame.EditorTools
 
         static string FileKey(string path) => Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
 
+        // ── leaf colour check: green-ish foliage in, red / orange / purple / snowy foliage out (by default) ──
+        static readonly Dictionary<Texture, Color> texColour = new Dictionary<Texture, Color>();
+        static readonly string[] FoliageMatKeys = { "leaf", "leaves", "foliage", "needle", "snow", "green", "grass", "fern" };
+
+        static bool IsFoliage(Material m) => m && (NeedsCutout(m) || HasAny(m.name.ToLowerInvariant(), FoliageMatKeys));
+
+        static Color AverageColour(Material m)
+        {
+            Color tint = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
+            var tex = m.mainTexture;
+            if (!tex) return tint;
+            if (!texColour.TryGetValue(tex, out var c))
+            {
+                c = Color.gray;
+                string path = AssetDatabase.GetAssetPath(tex);
+                if (Regex.IsMatch(path ?? "", @"\.(png|jpe?g)$", RegexOptions.IgnoreCase) && File.Exists(path))
+                {
+                    var t = new Texture2D(2, 2);
+                    if (t.LoadImage(File.ReadAllBytes(path)))
+                    {
+                        var px = t.GetPixels32();
+                        int step = Mathf.Max(1, px.Length / 4096), n = 0;
+                        float r = 0f, g = 0f, b = 0f;
+                        for (int i = 0; i < px.Length; i += step)
+                        {
+                            if (px[i].a < 128) continue;          // ignore the transparent parts of leaf cards
+                            r += px[i].r; g += px[i].g; b += px[i].b; n++;
+                        }
+                        if (n > 0) c = new Color(r / n / 255f, g / n / 255f, b / n / 255f);
+                    }
+                    Object.DestroyImmediate(t);
+                }
+                texColour[tex] = c;
+            }
+            return c * tint;
+        }
+
+        static bool GreenEnough(Color c)
+        {
+            Color.RGBToHSV(c, out float h, out float s, out float v);
+            if (v > 0.85f && s < 0.18f) return false;   // snow-covered
+            if (s < 0.15f) return true;                  // neutral or unknown: allow
+            return h >= 0.12f && h <= 0.55f;             // yellow-green to teal
+        }
+
+        static bool LooksPrehistoric(GameObject go) =>
+            go.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Where(IsFoliage).All(m => GreenEnough(AverageColour(m)));
+
         static bool UsesTexture(GameObject go, params string[] keys) =>
             go.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials)
               .Where(m => m && m.mainTexture)
@@ -223,8 +274,11 @@ namespace BeyondTheFrame.EditorTools
 
             // terrain textures
             var tex = FindPaths("t:Texture2D").ToList();
+            var grassDiff = tex.FirstOrDefault(p => FileKey(p).Contains("grass") && Regex.IsMatch(FileKey(p), "diff|_col|albedo|basecolor"));
+            if (grassDiff != null) layers[3].baseName = Regex.Replace(FileKey(grassDiff), @"_(diff|col|albedo|basecolor).*$", "");
             foreach (var l in layers)
             {
+                if (string.IsNullOrEmpty(l.baseName)) continue;
                 var mine = tex.Where(p => FileKey(p).Contains(l.baseName)).ToList();
                 string d = mine.FirstOrDefault(p => Regex.IsMatch(FileKey(p), "diff|_col|albedo|basecolor"));
                 string n = mine.FirstOrDefault(p => FileKey(p).Contains("nor_gl")) ??
@@ -236,7 +290,7 @@ namespace BeyondTheFrame.EditorTools
             // models (FBX/OBJ); one per name, FBX preferred
             trees.Clear(); plants.Clear(); rocks.Clear(); grass.Clear(); sauropods.Clear(); herbivores.Clear(); carnivores.Clear();
             var models = FindPaths("t:Model")
-                .GroupBy(FileKey)
+                .GroupBy(p => Path.ChangeExtension(p, null).ToLowerInvariant())
                 .Select(g => g.OrderBy(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) ? 0 : 1).First());
             foreach (var p in models)
             {
@@ -260,7 +314,7 @@ namespace BeyondTheFrame.EditorTools
             }
             excluded.Clear();
             foreach (var m in trees.Concat(plants).Concat(rocks).Concat(grass))
-                if (HasAny(m.name.ToLowerInvariant(), DefaultOffKeys)) excluded.Add(m);
+                if (HasAny(m.name.ToLowerInvariant(), DefaultOffKeys) || !LooksPrehistoric(m)) excluded.Add(m);
             // never leave a group empty because of the defaults
             if (trees.Count > 0 && trees.All(excluded.Contains)) trees.ForEach(t => excluded.Remove(t));
             if (plants.Count > 0 && plants.All(excluded.Contains)) plants.ForEach(t => excluded.Remove(t));
@@ -415,7 +469,39 @@ namespace BeyondTheFrame.EditorTools
         }
 
         static float Corridor(float x, float z) => Smooth(60f, 25f, Mathf.Abs(z - 340f)) * Smooth(230f, 175f, Mathf.Abs(x - 10f));
-        static float PlateauMask(float x, float z) => Smooth(19f, 11f, z + 4f * Mathf.Sin(x * 0.045f)) * Smooth(250f, 180f, Mathf.Abs(x));
+        // The overlook's edge is ~5 m ahead, so the valley shows from ~120 m out (an edge further away hid the near valley).
+        static float PlateauMask(float x, float z) => Smooth(9f, 4.5f, z + 2.5f * Mathf.Sin(x * 0.045f)) * Smooth(250f, 180f, Mathf.Abs(x));
+
+        // mesas: x, z, radius, height above the valley floor (none in the centre of the shot)
+        static readonly Vector4[] Mesas =
+        {
+            new Vector4(-330f, 520f, 70f, 55f), new Vector4(345f, 245f, 58f, 38f), new Vector4(-440f, 190f, 55f, 32f),
+            new Vector4(265f, 690f, 85f, 62f), new Vector4(-130f, 770f, 52f, 44f),
+        };
+
+        /// <summary>Ridged noise (0..1): sharp crests instead of round bumps.</summary>
+        static float Ridged(float x, float z, int octaves, float freq)
+        {
+            float amp = 0.5f, sum = 0f, norm = 0f;
+            for (int i = 0; i < octaves; i++)
+            {
+                float n = Mathf.PerlinNoise(x * freq + 57.1f * i + 300f, z * freq + 23.9f * i + 300f);
+                n = 1f - Mathf.Abs(2f * n - 1f);
+                sum += amp * n * n; norm += amp; amp *= 0.5f; freq *= 2f;
+            }
+            return sum / norm;
+        }
+
+        /// <summary>1 where hills may rise; 0 at the lake, herd path, spire, VP1 and right under the overlook.</summary>
+        static float FormationMask(float x, float z)
+        {
+            float m = Smooth(1.8f, 3.2f, LakeE(x, z));
+            m *= 1f - Corridor(x, z);
+            m *= Smooth(80f, 130f, Vector2.Distance(new Vector2(x, z), SpireXZ));
+            m *= Smooth(40f, 70f, Vector2.Distance(new Vector2(x, z), new Vector2(-150f, 285f)));
+            m *= Smooth(110f, 190f, Mathf.Sqrt(x * x + z * z));
+            return m;
+        }
 
         /// <summary>World height (m) of the sculpted valley. The viewer's overlook is at y = 0.</summary>
         public static float Height(float x, float z)
@@ -424,16 +510,34 @@ namespace BeyondTheFrame.EditorTools
             float valley = Floor + 3f * Fbm(x, z, 3, 0.006f) * (1f - corridor);   // flat where the herd walks
             valley -= 6f * Smooth(1.05f, 0.55f, LakeE(x, z));                     // lake bowl
 
+            // rolling hills, with sharper ridgelines in some areas
+            float fm = FormationMask(x, z);
+            float ridgeZones = Smooth(0.45f, 0.7f, Mathf.PerlinNoise(x * 0.0021f + 7f, z * 0.0021f + 3f));
+            valley += fm * (16f * Fbm(x, z, 4, 0.0032f) + 22f * Ridged(x, z, 3, 0.005f) * ridgeZones);
+
+            // mesas: flat tops, steep sides
+            foreach (var m in Mesas)
+            {
+                float d = Vector2.Distance(new Vector2(x, z), new Vector2(m.x, m.y));
+                if (d > m.z + 25f) continue;
+                float wob = 1f + 0.15f * (Mathf.PerlinNoise(x * 0.03f + m.x * 0.01f, z * 0.03f + m.y * 0.01f) - 0.5f);
+                float k = Smooth(m.z * wob + 10f, m.z * wob - 3f, d);
+                float top = Floor + m.w + 2.5f * Fbm(x, z, 2, 0.02f);
+                valley = Mathf.Max(valley, Mathf.Lerp(valley, top, k));
+            }
+
+            // mountains: a ring whose inner edge and height wander, with sharp ridges
             float r = Vector2.Distance(new Vector2(x, z), ValleyCentre);
             float ang = Mathf.Atan2(z - ValleyCentre.y, x - ValleyCentre.x);
-            float ridge = 0.55f + 0.45f * Mathf.PerlinNoise(Mathf.Cos(ang) * 2.2f + 5f, Mathf.Sin(ang) * 2.2f + 5f);
-            float mountains = Smooth(520f, 860f, r) * 260f * ridge * (0.75f + 0.5f * Fbm(x, z, 4, 0.004f));
+            float inner = 470f + 160f * Mathf.PerlinNoise(Mathf.Cos(ang) * 1.6f + 11f, Mathf.Sin(ang) * 1.6f + 11f);
+            float ridge = 0.5f + 0.5f * Mathf.PerlinNoise(Mathf.Cos(ang) * 2.2f + 5f, Mathf.Sin(ang) * 2.2f + 5f);
+            float mountains = Smooth(inner, inner + 340f, r) * 250f * ridge * (0.55f + 0.65f * Ridged(x, z, 4, 0.0032f));
             float h = valley + mountains;
 
             float plateau = PlateauMask(x, z);
             float dv = Mathf.Sqrt(x * x + z * z);
-            float top = Smooth(10f, 40f, dv) * 2.5f * Fbm(x, z, 3, 0.03f) + Mathf.Max(0f, -z - 20f) * 0.12f;
-            return Mathf.Lerp(h, Mathf.Max(top, h), plateau);
+            float top2 = Smooth(10f, 40f, dv) * 2.5f * Fbm(x, z, 3, 0.03f) + Mathf.Max(0f, -z - 20f) * 0.12f;
+            return Mathf.Lerp(h, Mathf.Max(top2, h), plateau);
         }
 
         void BuildTerrain(Transform root)
@@ -456,9 +560,11 @@ namespace BeyondTheFrame.EditorTools
 
             // layers
             var tl = new List<TerrainLayer>();
-            foreach (var l in layers)
+            var roleOf = new List<int>();
+            for (int li = 0; li < layers.Length; li++)
             {
-                if (!l.diffuse) { log.Add($"Terrain layer {l.baseName}: no diffuse texture found, skipped."); continue; }
+                var l = layers[li];
+                if (!l.diffuse) { if (!string.IsNullOrEmpty(l.baseName)) log.Add($"Terrain layer {l.baseName}: no diffuse texture found, skipped."); continue; }
                 if (l.normal && AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(l.normal)) is TextureImporter ni &&
                     (ni.textureType != TextureImporterType.NormalMap || ni.flipGreenChannel != l.normalIsDX))
                 {
@@ -468,6 +574,7 @@ namespace BeyondTheFrame.EditorTools
                 }
                 var layer = new TerrainLayer { diffuseTexture = l.diffuse, normalMapTexture = l.normal, tileSize = new Vector2(l.tile, l.tile) };
                 tl.Add(Replace(layer, $"{Gen}/{l.baseName}.terrainlayer"));
+                roleOf.Add(li);
             }
             td.terrainLayers = tl.ToArray();
             Replace(td, Gen + "/BTF_TerrainData.asset");
@@ -487,11 +594,17 @@ namespace BeyondTheFrame.EditorTools
                         float rock = Mathf.Max(Smooth(26f, 40f, steep), Smooth(110f, 190f, h));
                         float mud = Mathf.Max(Smooth(1.9f, 1.1f, LakeE(x, z)), 0.7f * Corridor(x, z) * Smooth(0.55f, 0.7f, Mathf.PerlinNoise(x * 0.02f, z * 0.02f)));
                         mud *= Smooth(-20f, -32f, h);
-                        float[] w = { (1f - rock) * (1f - mud), rock, mud * (1f - rock) };
-                        // map the three roles onto however many layers exist
-                        if (n == 1) maps[zi, xi, 0] = 1f;
-                        else if (n == 2) { maps[zi, xi, 0] = w[0] + w[2]; maps[zi, xi, 1] = w[1]; }
-                        else for (int k = 0; k < 3; k++) maps[zi, xi, k] = w[k];
+                        // grass on gentle valley ground, in patches (only if a grass texture was found)
+                        float grassW = Smooth(20f, 8f, steep) * Smooth(140f, 40f, h) * Smooth(0.35f, 0.6f, Mathf.PerlinNoise(x * 0.008f + 40f, z * 0.008f + 40f));
+                        float rest = (1f - rock) * (1f - mud);
+                        float[] w = { rest * (1f - grassW), rock, mud * (1f - rock), rest * grassW };
+                        // put each role's weight on its layer; a missing role's weight goes to the first layer
+                        for (int k = 0; k < n; k++) maps[zi, xi, k] = 0f;
+                        for (int role = 0; role < 4; role++)
+                        {
+                            int li = roleOf.IndexOf(role);
+                            maps[zi, xi, li >= 0 ? li : 0] += w[role];
+                        }
                     }
                 }
                 td.SetAlphamaps(0, 0, maps);
@@ -682,13 +795,13 @@ namespace BeyondTheFrame.EditorTools
             // framing rocks: just outside the 2.39 frame's left and right edges, at the cliff top
             foreach (float side in new[] { -1f, 1f })
             {
-                float ang = 33f * Mathf.Deg2Rad, dist = 12.5f;
+                float ang = 36f * Mathf.Deg2Rad, dist = 5.2f;
                 float x = side * Mathf.Sin(ang) * dist, z = Mathf.Cos(ang) * dist;
                 Place(Any(bySize.Take(Mathf.Max(1, bySize.Count / 2)).ToList()), parent,
-                      new Vector3(x, Ground(x, z) - 0.6f, z), Range(2.6f, 3.2f), Range(0, 360));
+                      new Vector3(x, Ground(x, z) - 0.4f, z), Range(1.5f, 1.9f), Range(0, 360));
                 // a smaller companion stone, nearer, so the side reads as a group
-                float x2 = side * Mathf.Sin(40f * Mathf.Deg2Rad) * 8f, z2 = Mathf.Cos(40f * Mathf.Deg2Rad) * 8f;
-                Place(Any(bySize), parent, new Vector3(x2, Ground(x2, z2) - 0.3f, z2), Range(1.0f, 1.4f), Range(0, 360));
+                float x2 = side * Mathf.Sin(47f * Mathf.Deg2Rad) * 3.6f, z2 = Mathf.Cos(47f * Mathf.Deg2Rad) * 3.6f;
+                Place(Any(bySize), parent, new Vector3(x2, Ground(x2, z2) - 0.2f, z2), Range(0.6f, 0.8f), Range(0, 360));
             }
             if (blockout)
                 foreach (var n in new[] { "Foreground_Rock_L", "Foreground_Rock_R" })
@@ -706,7 +819,7 @@ namespace BeyondTheFrame.EditorTools
                 if (edge)
                 {
                     float x = Range(25f, 170f) * (rng.Next(2) == 0 ? -1 : 1);
-                    ctr = new Vector2(x, 10.5f - 4f * Mathf.Sin(x * 0.045f));
+                    ctr = new Vector2(x, 5.2f - 2.5f * Mathf.Sin(x * 0.045f));
                 }
                 else
                 {
@@ -721,7 +834,28 @@ namespace BeyondTheFrame.EditorTools
                     placed++;
                 }
             }
-            log.Add($"Rocks: spire (summit at {spireTop:0.0} m), framing rocks at the frame edges, {placed} boulders in clusters.");
+            var forms = new GameObject("Formations").transform; forms.SetParent(root, false);
+            int pillars = 0;
+            for (int i = 0; i < 120 && pillars < 24; i++)
+            {
+                Vector2 c;
+                float a = Range(0f, Mathf.PI * 2f);
+                if (i % 2 == 0)
+                {
+                    var ms = Mesas[rng.Next(Mesas.Length)];
+                    c = new Vector2(ms.x, ms.y) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (ms.z + Range(15f, 45f));
+                }
+                else c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(420f, 560f);
+                if (LakeE(c.x, c.y) < 2f || Corridor(c.x, c.y) > 0.3f || Vector2.Distance(c, SpireXZ) < 120f) continue;
+                if (Ground(c.x, c.y) > 120f || (ViewAngle(c.x, c.y) < 5f && c.y < 500f)) continue;
+                foreach (var p in Scatter(c, 12f, rng.Next(1, 4), 7f))
+                {
+                    float h = Range(16f, 42f);
+                    Place(Any(useRocks), forms, new Vector3(p.x, Ground(p.x, p.y) - 2f, p.y), h, Range(0, 360), h * Range(0.3f, 0.45f));
+                    pillars++;
+                }
+            }
+            log.Add($"Rocks: spire (summit at {spireTop:0.0} m), framing rocks at the frame edges, {placed} boulders in clusters, {pillars} rock pillars.");
         }
 
         // ── viewpoints that sit on the new ground ──
@@ -764,7 +898,7 @@ namespace BeyondTheFrame.EditorTools
                     int zone = groves.Count % 5;
                     if (zone == 4) c = new Vector2(Range(-220f, 220f), Range(-260f, -60f));
                     else if (zone == 3) { float a = Range(0f, Mathf.PI * 2f); c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(480f, 640f); }
-                    else c = new Vector2(Range(-460f, 460f), Range(110f, 760f));
+                    else c = new Vector2(Range(-480f, 480f), Range(90f, 740f));
                     float r = Range(32f, 85f);
                     if (!OpenGround(c.x, c.y, 80f) || Ground(c.x, c.y) > 140f) continue;
                     if (c.y > 0f && ViewAngle(c.x, c.y) < 8f && c.y < 480f) continue;   // keep the centre of the shot (lake, spire) open
@@ -798,10 +932,10 @@ namespace BeyondTheFrame.EditorTools
             if (usePlants.Count > 0)
             {
                 // the frame's bottom corners: ferns just inside them, plus a few beside the viewer
-                foreach (var p in new[] { new Vector2(-3.6f, 6.5f), new Vector2(3.8f, 6.8f), new Vector2(-5.6f, 8.6f), new Vector2(5.4f, 8.8f),
-                                          new Vector2(-3.4f, -1.5f), new Vector2(3.6f, -2.0f), new Vector2(-6f, 2f), new Vector2(6.5f, 1.5f) })
+                foreach (var p in new[] { new Vector2(-1.9f, 3.3f), new Vector2(2.0f, 3.4f), new Vector2(-2.9f, 3.9f), new Vector2(3.0f, 3.8f),
+                                          new Vector2(-3.4f, -1.5f), new Vector2(3.6f, -2.0f), new Vector2(-6f, 1.5f), new Vector2(6.5f, 1.0f) })
                 {
-                    Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.2f, 1.7f), Range(0, 360));
+                    Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), p.y > 3f ? Range(0.9f, 1.2f) : Range(1.2f, 1.7f), Range(0, 360));
                     np++;
                 }
                 int budget = plantCount;
@@ -829,7 +963,7 @@ namespace BeyondTheFrame.EditorTools
                     }
                     else
                     {
-                        ctr = new Vector2(Range(-140f, 140f), Range(-120f, 8f));
+                        ctr = new Vector2(Range(-140f, 140f), Range(-120f, 3f));
                         if (ctr.y > -4f && ViewAngle(ctr.x, ctr.y) < 45f) continue;     // nothing in front of the viewer except the corner ferns
                     }
                     foreach (var p in Scatter(ctr, 7f, rng.Next(4, 9), 1.6f))
@@ -851,7 +985,7 @@ namespace BeyondTheFrame.EditorTools
                     int zone = k % 4;
                     if (zone == 0)
                     {
-                        ctr = new Vector2(Range(-120f, 120f), Range(-120f, 9f));
+                        ctr = new Vector2(Range(-120f, 120f), Range(-120f, 3f));
                         if (ctr.y > -3f && ViewAngle(ctr.x, ctr.y) < 35f) continue;   // the floor of the shot stays clean
                     }
                     else if (zone == 1 && groves.Count > 0)
@@ -1023,8 +1157,9 @@ namespace BeyondTheFrame.EditorTools
 
             // ambient life: grazing groups, a few groups that wander slowly, and big sauropods in the distance
             var amb = new GameObject("Ambient_Dinos").transform; amb.SetParent(root, false);
-            var any = sauropods.Concat(herbivores).ToList();
-            int made = 0, groups = 0;
+            var species = sauropods.Concat(herbivores).Distinct().ToList();
+            var groupCentres = new List<Vector2>();
+            int made = 0, groups = 0, si = 0;
             for (int gi = 0; made < dinoCount && gi < dinoCount * 8; gi++)
             {
                 bool far = gi % 4 == 3;
@@ -1036,9 +1171,10 @@ namespace BeyondTheFrame.EditorTools
                 }
                 else c = new Vector2(Range(-430f, 430f), Range(130f, 680f));
                 if (!OpenGround(c.x, c.y, 90f) || Ground(c.x, c.y) > 110f) continue;
-                var model = far && sauropods.Count > 0 ? Any(sauropods) : Any(any);
+                var model = far && sauropods.Count > 0 ? Any(sauropods) : species[si++ % species.Count];   // every species gets a turn
                 bool big = sauropods.Contains(model);
                 bool wander = groups % 3 == 0;
+                groupCentres.Add(c);
                 var grp = new GameObject(wander ? "Wandering_Group" : "Grazing_Group").transform;
                 grp.SetParent(amb, false);
                 grp.position = new Vector3(c.x, Ground(c.x, c.y), c.y);
@@ -1087,7 +1223,63 @@ namespace BeyondTheFrame.EditorTools
                 }
                 groups++;
             }
-            log.Add($"Ambient dinosaurs: {made} in {groups} groups (some wandering, some far away).");
+            log.Add($"Ambient dinosaurs: {made} in {groups} groups (every species, some wandering, some far away).");
+
+            // predators, kept well away from the herds: a lone big hunter far out, small packs on the hills
+            if (includePredators && carnivores.Count > 0)
+            {
+                int pm = 0;
+                foreach (var carn in carnivores)
+                {
+                    bool big = SizeOf(carn).y > 0f && !carn.name.ToLowerInvariant().Contains("raptor");
+                    for (int tries = 0; tries < 200; tries++)
+                    {
+                        float a = Range(0f, Mathf.PI * 2f);
+                        var c = big ? ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(300f, 460f)
+                                    : new Vector2(Range(-420f, 420f), Range(160f, 600f));
+                        if (!OpenGround(c.x, c.y, 120f) || Ground(c.x, c.y) > 110f) continue;
+                        if (groupCentres.Any(g => Vector2.Distance(g, c) < 140f)) continue;
+                        var grp = new GameObject(big ? "Predator" : "Predator_Pack").transform;
+                        grp.SetParent(amb, false);
+                        grp.position = new Vector3(c.x, Ground(c.x, c.y), c.y);
+                        int n = big ? 1 : rng.Next(3, 6);
+                        foreach (var p in Scatter(Vector2.zero, big ? 1f : 6f, n, 2.5f))
+                        {
+                            var spot = new GameObject("Dino").transform;
+                            spot.SetParent(grp, false);
+                            spot.localPosition = new Vector3(p.x, 0f, p.y);
+                            Dino(carn, spot, big ? Range(7f, 9f) : Range(1.7f, 2.2f), ctrls);
+                            pm++;
+                        }
+                        var wps = new List<Transform>();
+                        for (int w = 0; w < 4; w++)
+                        {
+                            float wa = w * 1.57f + Range(-0.3f, 0.3f);
+                            var q = c + new Vector2(Mathf.Cos(wa), Mathf.Sin(wa)) * Range(50f, 90f);
+                            if (!OpenGround(q.x, q.y, 80f)) q = c;
+                            var wp = new GameObject("Waypoint").transform;
+                            wp.SetParent(amb, false);
+                            wp.position = new Vector3(q.x, Ground(q.x, q.y), q.y);
+                            wps.Add(wp);
+                        }
+                        var mover = grp.gameObject.AddComponent<SimplePathMover>();
+                        mover.waypoints = wps.ToArray(); mover.loop = true; mover.playOnEnable = true;
+                        mover.speed = big ? 2.2f : 3.5f; mover.turnSpeed = 1.5f;
+                        if (roars.Count > 0)
+                        {
+                            var callGo = new GameObject("Calls");
+                            callGo.transform.SetParent(grp, false);
+                            Source3D(callGo, null, big ? 220f : 80f, 1600f, 0.7f, false);
+                            var e = callGo.AddComponent<CreatureCallEmitter>();
+                            e.calls = roars.ToArray(); e.interval = big ? new Vector2(30f, 60f) : new Vector2(20f, 45f);
+                            e.pitchRange = big ? new Vector2(0.5f, 0.62f) : new Vector2(1.1f, 1.35f);
+                            e.volume = 0.7f; e.activeStates = WorldOpen;
+                        }
+                        break;
+                    }
+                }
+                log.Add($"Predators: {pm}, far from the herds.");
+            }
 
             // unseen callers far out in the valley: the world is bigger than the frame
             if (roars.Count > 0)
@@ -1114,7 +1306,8 @@ namespace BeyondTheFrame.EditorTools
         {
             if (!clip || !(AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(clip)) is AudioImporter ai)) return;
             var s = ai.defaultSampleSettings;
-            s.loadType = clip.length > 20f ? AudioClipLoadType.Streaming : AudioClipLoadType.DecompressOnLoad;
+            // Streaming many long loops at once stutters; keep them compressed in memory instead.
+            s.loadType = clip.length > 20f ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
             s.compressionFormat = AudioCompressionFormat.Vorbis;
             s.quality = 0.7f;
             ai.defaultSampleSettings = s;

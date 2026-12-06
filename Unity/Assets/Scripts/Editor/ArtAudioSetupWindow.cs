@@ -84,14 +84,19 @@ namespace BeyondTheFrame.EditorTools
 
         bool allowNonCommercial = true;   // class use: NonCommercial licences are fine (credit still required)
         bool hideBlockout = true;
-        int seed = 1993, treeCount = 320, plantCount = 650, rockCount = 110;
+        int seed = 1993, treeCount = 220, plantCount = 380, rockCount = 60;
+        readonly HashSet<GameObject> excluded = new HashSet<GameObject>();
+        bool showModelList;
         float dinoYawOffset;
         Vector2 scroll;
 
         static readonly string[] TreeKeys = { "tree", "pine", "palm" };
         static readonly string[] PlantKeys = { "fern", "plant", "bush", "shrub" };
         static readonly string[] RockKeys = { "rock", "boulder", "stone", "cliff" };
-        static readonly string[] SkipKeys = { "birch", "cherry", "flower", "mushroom", "petal", "clover", "pebble", "dead", "stump" };
+        static readonly string[] SkipKeys = { "birch", "cherry", "flower", "mushroom", "petal", "clover", "pebble", "dead", "stump", "rockpath", "path", "grass" };
+        // found but off by default (tick them in the window to use them): colourful or non-prehistoric looks
+        static readonly string[] DefaultOffKeys = { "twisted", "plant_7", "commontree" };
+        static readonly string[] FoliageTexKeys = { "leaf", "leaves", "grass", "fern", "flower", "petal" };
         static readonly string[] SauropodKeys = { "apatosaurus", "brachiosaurus", "diplodocus", "brontosaurus", "sauropod", "longneck" };
         static readonly string[] HerbivoreKeys = { "parasaurolophus", "stegosaurus", "triceratops", "ankylosaurus", "iguanodon" };
         static readonly string[] CarnivoreKeys = { "trex", "t-rex", "t_rex", "tyrannosaurus", "raptor", "allosaurus", "spinosaurus" };
@@ -129,6 +134,19 @@ namespace BeyondTheFrame.EditorTools
             ListLine("Trees", trees);
             ListLine("Ferns / plants", plants);
             ListLine("Rocks", rocks);
+            showModelList = EditorGUILayout.Foldout(showModelList, "Choose which trees, plants and rocks to use", true);
+            if (showModelList)
+            {
+                foreach (var (label, list) in new[] { ("Trees", trees), ("Ferns / plants", plants), ("Rocks", rocks) })
+                {
+                    EditorGUILayout.LabelField(label, EditorStyles.miniBoldLabel);
+                    foreach (var m in list)
+                    {
+                        bool on = EditorGUILayout.ToggleLeft("  " + m.name, !excluded.Contains(m));
+                        if (on) excluded.Remove(m); else excluded.Add(m);
+                    }
+                }
+            }
             ListLine("Sauropods (herd)", sauropods);
             ListLine("Other herbivores", herbivores);
             ListLine("Carnivores (not used)", carnivores);
@@ -154,9 +172,9 @@ namespace BeyondTheFrame.EditorTools
             Header("Build settings");
             hideBlockout = EditorGUILayout.Toggle("Hide blockout shapes", hideBlockout);
             seed = EditorGUILayout.IntField("Random seed", seed);
-            treeCount = EditorGUILayout.IntSlider("Trees", treeCount, 0, 1200);
-            plantCount = EditorGUILayout.IntSlider("Ferns / plants", plantCount, 0, 2500);
-            rockCount = EditorGUILayout.IntSlider("Rocks", rockCount, 0, 500);
+            treeCount = EditorGUILayout.IntSlider("Trees (in groves)", treeCount, 0, 800);
+            plantCount = EditorGUILayout.IntSlider("Ferns / plants", plantCount, 0, 1500);
+            rockCount = EditorGUILayout.IntSlider("Boulders", rockCount, 0, 300);
 
             EditorGUILayout.Space(8);
             if (GUILayout.Button("Build art and audio into the scene", GUILayout.Height(34))) Build();
@@ -187,6 +205,11 @@ namespace BeyondTheFrame.EditorTools
                 .Distinct();
 
         static string FileKey(string path) => Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+
+        static bool UsesTexture(GameObject go, params string[] keys) =>
+            go.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials)
+              .Where(m => m && m.mainTexture)
+              .Any(m => keys.Any(k => m.mainTexture.name.ToLowerInvariant().Contains(k)));
         static bool HasAny(string s, string[] keys) => keys.Any(s.Contains);
 
         void Scan()
@@ -222,10 +245,21 @@ namespace BeyondTheFrame.EditorTools
                 else if (HasAny(k, CarnivoreKeys)) carnivores.Add(go);
                 else if (full.Contains("dino")) herbivores.Add(go);           // unknown species in a dino pack
                 else if (HasAny(k, SkipKeys)) continue;
+                else if (UsesTexture(go, "flower", "mushroom", "petal")) continue;     // flowering plants: not prehistoric
                 else if (HasAny(k, TreeKeys)) trees.Add(go);
                 else if (HasAny(k, PlantKeys)) plants.Add(go);
-                else if (HasAny(k, RockKeys)) rocks.Add(go);
+                else if (HasAny(k, RockKeys))
+                {
+                    var sz = SizeOf(go);                                                 // flat stepping stones scale into giant slabs
+                    if (sz.y >= 0.3f * Mathf.Max(sz.x, sz.z)) rocks.Add(go);
+                }
             }
+            excluded.Clear();
+            foreach (var m in trees.Concat(plants).Concat(rocks))
+                if (HasAny(m.name.ToLowerInvariant(), DefaultOffKeys)) excluded.Add(m);
+            // never leave a group empty because of the defaults
+            if (trees.Count > 0 && trees.All(excluded.Contains)) trees.ForEach(t => excluded.Remove(t));
+            if (plants.Count > 0 && plants.All(excluded.Contains)) plants.ForEach(t => excluded.Remove(t));
 
             // audio: match Freesound downloads by "<id>__user__name", else by keywords
             info.Clear(); skippedNC.Clear(); roars.Clear();
@@ -264,7 +298,7 @@ namespace BeyondTheFrame.EditorTools
         {
             log.Clear();
             rng = new Random(seed);
-            sizeCache.Clear();
+            cutoutCache.Clear();
             Folder(Gen); Folder(Gen + "/Anim");
 
             var old = GameObject.Find("BTF_Art");
@@ -279,6 +313,7 @@ namespace BeyondTheFrame.EditorTools
                 Step("Blockout", 0.35f); var blockout = GameObject.Find("BTF_Valley_Blockout");
                 if (!blockout) log.Add("No BTF_Valley_Blockout in the scene: herd, spire and framing rocks skipped.");
                 Step("Rocks and spire", 0.4f); BuildRocks(root.transform, blockout);
+                Step("Viewpoints", 0.5f); FixViewpoints();
                 Step("Vegetation", 0.55f); BuildVegetation(root.transform);
                 Step("Dinosaurs", 0.7f); BuildDinosaurs(root.transform, blockout);
                 Step("Audio", 0.85f); BuildAudio(root.transform);
@@ -506,108 +541,271 @@ namespace BeyondTheFrame.EditorTools
             var b = WorldBounds(go);
             go.transform.position += Vector3.up * (pos.y - b.min.y);
             if (isStatic) GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+            FixFoliage(go);
             return go;
+        }
+
+        // ── leaves: alpha-clipped and double-sided, so leaf cards don't render as white triangles ──
+        readonly Dictionary<Material, Material> cutoutCache = new Dictionary<Material, Material>();
+
+        static bool NeedsCutout(Material m)
+        {
+            if (!m) return false;
+            var tex = m.mainTexture;
+            if (!tex) return false;
+            if (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(tex)) is TextureImporter ti && ti.DoesSourceTextureHaveAlpha()) return true;
+            return HasAny(tex.name.ToLowerInvariant(), FoliageTexKeys);
+        }
+
+        Material Cutout(Material src)
+        {
+            if (cutoutCache.TryGetValue(src, out var m)) return m;
+            m = new Material(src) { name = src.name + "_Cutout" };
+            if (m.HasProperty("_AlphaClip")) m.SetFloat("_AlphaClip", 1f);
+            if (m.HasProperty("_Cutoff")) m.SetFloat("_Cutoff", 0.45f);
+            if (m.HasProperty("_Cull")) m.SetFloat("_Cull", 0f);                 // leaves visible from both sides
+            m.EnableKeyword("_ALPHATEST_ON");
+            m.SetOverrideTag("RenderType", "TransparentCutout");
+            m.renderQueue = (int)RenderQueue.AlphaTest;
+            Folder(Gen + "/Materials");
+            string safe = Regex.Replace(src.name, @"[^A-Za-z0-9_\-]", "_");
+            Replace(m, $"{Gen}/Materials/{safe}_Cutout.mat");
+            return cutoutCache[src] = m;
+        }
+
+        void FixFoliage(GameObject go)
+        {
+            foreach (var r in go.GetComponentsInChildren<Renderer>())
+            {
+                var mats = r.sharedMaterials;
+                bool changed = false;
+                for (int i = 0; i < mats.Length; i++)
+                    if (NeedsCutout(mats[i])) { mats[i] = Cutout(mats[i]); changed = true; }
+                if (changed) r.sharedMaterials = mats;
+            }
         }
 
         T Any<T>(List<T> list) => list[rng.Next(list.Count)];
         float Range(float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
+        // ── where things may go ──
+        static readonly Vector2 VP1XZ = new Vector2(-150f, 285f);   // valley-floor viewpoint, on the lake shore
+
+        /// <summary>Angle (deg) of a point from the Director's line of sight (straight down +Z from the overlook).</summary>
+        static float ViewAngle(float x, float z) => Mathf.Abs(Mathf.Atan2(x, Mathf.Max(0.01f, z)) * Mathf.Rad2Deg);
+
+        bool OpenGround(float x, float z, float clearSpire = 60f)
+        {
+            if (LakeE(x, z) < 1.35f || Corridor(x, z) > 0.35f) return false;                       // water and the herd's path
+            if (Vector2.Distance(new Vector2(x, z), SpireXZ) < clearSpire) return false;            // the landmark stands alone
+            if (Vector2.Distance(new Vector2(x, z), VP1XZ) < 25f) return false;                     // room to stand at VP1
+            if (Steepness(x, z) > 26f) return false;
+            return true;
+        }
+
+        /// <summary>Points inside a disc, kept at least minGap apart (cheap dart throwing).</summary>
+        List<Vector2> Scatter(Vector2 centre, float radius, int count, float minGap)
+        {
+            var pts = new List<Vector2>();
+            for (int i = 0; i < count * 12 && pts.Count < count; i++)
+            {
+                float a = Range(0f, Mathf.PI * 2f), r = radius * Mathf.Sqrt((float)rng.NextDouble());
+                var p = centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
+                if (pts.All(q => (q - p).sqrMagnitude >= minGap * minGap)) pts.Add(p);
+            }
+            return pts;
+        }
+
+        List<GameObject> Use(List<GameObject> list) => list.Where(m => !excluded.Contains(m)).ToList();
+
         // ── rocks, spire, foreground framing ──
+        float spireTop = float.NaN;
+
         void BuildRocks(Transform root, GameObject blockout)
         {
-            if (rocks.Count == 0) { log.Add("No rock models found: spire and rocks skipped."); return; }
+            var useRocks = Use(rocks);
+            if (useRocks.Count == 0) { log.Add("No rock models selected: spire and boulders skipped."); return; }
             var parent = new GameObject("Rocks").transform; parent.SetParent(root, false);
-            var bySize = rocks.OrderByDescending(r => { var s = SizeOf(r); return s.x * s.y * s.z; }).ToList();
+            var bySize = useRocks.OrderByDescending(r => { var s = SizeOf(r); return s.x * s.y * s.z; }).ToList();
 
-            // the spire: three stretched rocks stacked into a pillar (the gaze landmark)
+            // the spire: a tall core rock with buttresses around its base and a flatter cap you can stand on (VP2)
             var spire = new GameObject("Spire").transform; spire.SetParent(root, false);
-            float g = Ground(SpireXZ.x, SpireXZ.y) - 2f;
-            Place(bySize[0], spire, new Vector3(SpireXZ.x, g, SpireXZ.y), 62f, 20f, 30f);
-            Place(bySize[Mathf.Min(1, bySize.Count - 1)], spire, new Vector3(SpireXZ.x + 3f, g + 48f, SpireXZ.y - 2f), 40f, 110f, 22f);
-            Place(bySize[Mathf.Min(2, bySize.Count - 1)], spire, new Vector3(SpireXZ.x - 2f, g + 80f, SpireXZ.y + 2f), 24f, 200f, 13f);
+            float g = Ground(SpireXZ.x, SpireXZ.y) - 3f;
+            var core = Place(bySize[0], spire, new Vector3(SpireXZ.x, g, SpireXZ.y), 118f, 15f, 30f);
+            for (int i = 0; i < 4; i++)
+            {
+                float a = i * 90f + Range(-20f, 20f);
+                var off = Quaternion.Euler(0f, a, 0f) * Vector3.forward * Range(14f, 18f);
+                Place(Any(bySize), spire, new Vector3(SpireXZ.x + off.x, g, SpireXZ.y + off.z), Range(20f, 34f), Range(0, 360));
+            }
+            var coreTop = WorldBounds(core).max.y;
+            var cap = Place(bySize[bySize.Count > 1 ? 1 : 0], spire, new Vector3(SpireXZ.x, coreTop - 4f, SpireXZ.y), 7f, 40f, 22f);
+            spireTop = WorldBounds(cap).max.y;
 
-            // foreground framing rocks replace the blockout cubes
+            // framing rocks: just outside the 2.39 frame's left and right edges, at the cliff top
+            foreach (float side in new[] { -1f, 1f })
+            {
+                float ang = 33f * Mathf.Deg2Rad, dist = 12.5f;
+                float x = side * Mathf.Sin(ang) * dist, z = Mathf.Cos(ang) * dist;
+                Place(Any(bySize.Take(Mathf.Max(1, bySize.Count / 2)).ToList()), parent,
+                      new Vector3(x, Ground(x, z) - 0.6f, z), Range(2.6f, 3.2f), Range(0, 360));
+                // a smaller companion stone, nearer, so the side reads as a group
+                float x2 = side * Mathf.Sin(40f * Mathf.Deg2Rad) * 8f, z2 = Mathf.Cos(40f * Mathf.Deg2Rad) * 8f;
+                Place(Any(bySize), parent, new Vector3(x2, Ground(x2, z2) - 0.3f, z2), Range(1.0f, 1.4f), Range(0, 360));
+            }
             if (blockout)
                 foreach (var n in new[] { "Foreground_Rock_L", "Foreground_Rock_R" })
                 {
-                    var cube = blockout.transform.Find(n);
-                    if (!cube || !cube.GetComponent<Renderer>()) continue;
-                    var b = cube.GetComponent<Renderer>().bounds;
-                    Place(Any(bySize.Take(Mathf.Max(1, bySize.Count / 2)).ToList()), parent,
-                          new Vector3(b.center.x, Ground(b.center.x, b.center.z) - 0.4f, b.center.z), b.size.y + 0.8f, Range(0, 360), Mathf.Max(b.size.x, b.size.z) * 1.3f);
+                    var t = blockout.transform.Find(n);
+                    if (t) { Undo.RecordObject(t.gameObject, "Hide blockout"); t.gameObject.SetActive(false); }
                 }
 
-            // boulders along the overlook's edge (sides only, so the view stays open) and across the valley
-            int placed = 0;
-            for (int i = 0; i < rockCount * 8 && placed < rockCount; i++)
+            // boulders come in clusters: along the cliff edge (sides only) and around the valley
+            int clusters = Mathf.Max(1, rockCount / 4), placed = 0;
+            for (int c = 0; c < clusters * 10 && placed < rockCount; c++)
             {
-                bool edge = i % 4 == 0;
-                float x, z, hgt;
+                bool edge = c % 3 == 0;
+                Vector2 ctr;
                 if (edge)
                 {
-                    x = Range(12f, 140f) * (rng.Next(2) == 0 ? -1 : 1);
-                    z = 10f - 4f * Mathf.Sin(x * 0.045f) + Range(-1.5f, 1.5f);
-                    hgt = Range(2.5f, 6f);
+                    float x = Range(25f, 170f) * (rng.Next(2) == 0 ? -1 : 1);
+                    ctr = new Vector2(x, 10.5f - 4f * Mathf.Sin(x * 0.045f));
                 }
                 else
                 {
-                    x = Range(-700f, 700f); z = Range(60f, 900f); hgt = Range(2f, 9f);
-                    if (LakeE(x, z) < 1.2f || Corridor(x, z) > 0.5f || Vector2.Distance(new Vector2(x, z), SpireXZ) < 40f) continue;
-                    if (Ground(x, z) > 120f) continue;
+                    ctr = new Vector2(Range(-650f, 650f), Range(80f, 850f));
+                    if (!OpenGround(ctr.x, ctr.y) || Ground(ctr.x, ctr.y) > 100f) continue;
+                    if (ViewAngle(ctr.x, ctr.y) < 6f) continue;                      // nothing big right in the middle of the shot
                 }
-                Place(Any(rocks), parent, new Vector3(x, Ground(x, z) - hgt * 0.15f, z), hgt, Range(0, 360));
-                placed++;
+                foreach (var p in Scatter(ctr, edge ? 6f : 14f, rng.Next(2, 5), 3f))
+                {
+                    float h = edge ? Range(1.2f, 3.5f) : Range(1.5f, 5f);
+                    Place(Any(useRocks), parent, new Vector3(p.x, Ground(p.x, p.y) - h * 0.2f, p.y), h, Range(0, 360));
+                    placed++;
+                }
             }
-            log.Add($"Rocks: spire, framing rocks, {placed} boulders.");
+            log.Add($"Rocks: spire (summit at {spireTop:0.0} m), framing rocks at the frame edges, {placed} boulders in clusters.");
         }
 
-        // ── vegetation ──
+        // ── viewpoints that sit on the new ground ──
+        void FixViewpoints()
+        {
+            foreach (var vp in Object.FindObjectsByType<Viewpoint>(FindObjectsSortMode.None))
+            {
+                Vector3 pos;
+                if (vp.name.Contains("VP1"))
+                    pos = new Vector3(VP1XZ.x, Ground(VP1XZ.x, VP1XZ.y) + 1.6f, VP1XZ.y);          // lake shore, not in the water
+                else if (vp.name.Contains("VP2") && !float.IsNaN(spireTop))
+                    pos = new Vector3(SpireXZ.x, spireTop + 1.6f, SpireXZ.y - 3f);                // standing on the spire's cap
+                else continue;
+                Undo.RecordObject(vp.transform, "Viewpoint");
+                Vector3 look = vp.name.Contains("VP1") ? new Vector3(SpireXZ.x, 10f, SpireXZ.y) : new Vector3(0f, -25f, 0f);
+                vp.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(look - pos, Vector3.up));
+            }
+            log.Add("Viewpoints: VP1 moved to the lake shore, VP2 placed on the spire's summit.");
+        }
+
+        // ── vegetation: groves of one kind, fern undergrowth, clear sightlines ──
         void BuildVegetation(Transform root)
         {
             var parent = new GameObject("Vegetation").transform; parent.SetParent(root, false);
+            var useTrees = Use(trees);
+            var usePlants = Use(plants);
             int nt = 0, np = 0;
 
-            if (trees.Count > 0)
-                for (int i = 0; i < treeCount * 25 && nt < treeCount; i++)
+            // group tree models into families (Pine_1..5 -> "pine") so each grove is one kind
+            var families = useTrees.GroupBy(t => Regex.Replace(t.name.ToLowerInvariant(), @"[_\s]*\d+$", "")).Select(f => f.ToList()).ToList();
+
+            var groves = new List<(Vector2 c, float r)>();
+            if (families.Count > 0)
+            {
+                int target = Mathf.Max(1, treeCount / 12);
+                for (int i = 0; i < target * 40 && groves.Count < target; i++)
                 {
-                    float x = Range(-950f, 950f), z = Range(-600f, 1150f);
-                    float h = Ground(x, z);
-                    if (h > 90f || Steepness(x, z) > 28f) continue;
-                    if (LakeE(x, z) < 1.25f || Corridor(x, z) > 0.6f) continue;
-                    if (Vector2.Distance(new Vector2(x, z), SpireXZ) < 38f) continue;
-                    float dv = Mathf.Sqrt(x * x + z * z);
-                    if (dv < 70f) continue;                                    // keep the overlook open
-                    if (h > -25f && rng.NextDouble() > 0.45) continue;         // denser on the valley floor
-                    Place(Any(trees), parent, new Vector3(x, h - 0.3f, z), Range(12f, 24f), Range(0, 360));
-                    nt++;
+                    // most groves on the valley floor, some on the lower slopes, a few behind the overlook
+                    Vector2 c;
+                    int zone = groves.Count % 5;
+                    if (zone == 4) c = new Vector2(Range(-220f, 220f), Range(-260f, -60f));
+                    else if (zone == 3) { float a = Range(0f, Mathf.PI * 2f); c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(480f, 640f); }
+                    else c = new Vector2(Range(-460f, 460f), Range(110f, 760f));
+                    float r = Range(28f, 60f);
+                    if (!OpenGround(c.x, c.y, 80f) || Ground(c.x, c.y) > 90f) continue;
+                    if (c.y > 0f && ViewAngle(c.x, c.y) < 8f && c.y < 480f) continue;   // keep the centre of the shot (lake, spire) open
+                    if (groves.Any(o => Vector2.Distance(o.c, c) < o.r + r + 40f)) continue;  // clearings between groves
+                    groves.Add((c, r));
                 }
 
-            if (plants.Count > 0)
-            {
-                // ferns framing the edges of the shot, just in front of the viewer
-                foreach (var p in new[] { new Vector2(-6.5f, 9f), new Vector2(-8.5f, 6f), new Vector2(-4.5f, 4.5f),
-                                          new Vector2(6f, 9.5f), new Vector2(8.5f, 6.5f), new Vector2(4.8f, 4f),
-                                          new Vector2(-3.5f, -2f), new Vector2(3.8f, -1.5f) })
+                foreach (var (c, r) in groves)
                 {
-                    Place(Any(plants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.1f, 1.9f), Range(0, 360));
-                    np++;
+                    var fam = Any(families);
+                    var pts = Scatter(c, r, Mathf.Max(4, (int)(treeCount / (float)groves.Count * Range(0.7f, 1.3f))), 7f);
+                    foreach (var p in pts)
+                    {
+                        if (!OpenGround(p.x, p.y, 70f)) continue;
+                        float centreness = 1f - Vector2.Distance(p, c) / r;            // taller in the middle of a grove
+                        float h = Mathf.Lerp(10f, 19f, centreness) * Range(0.85f, 1.15f);
+                        Place(Any(fam), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.3f, p.y), h, Range(0, 360));
+                        nt++;
+                    }
                 }
-                for (int i = 0; i < plantCount * 20 && np < plantCount; i++)
+                // a few lone trees in the meadows
+                for (int i = 0; i < treeCount / 10 * 20 && nt < treeCount; i++)
                 {
-                    bool near = i % 3 == 0;
-                    float x, z, size;
-                    if (near) { x = Range(-120f, 120f); z = Range(-90f, 12f); size = Range(0.8f, 2.2f); }
-                    else { x = Range(-700f, 700f); z = Range(40f, 900f); size = Range(2.5f, 6f); }   // giant ferns in the valley
-                    float h = Ground(x, z);
-                    if (Steepness(x, z) > 30f || LakeE(x, z) < 1.1f || Corridor(x, z) > 0.75f) continue;
-                    if (near && (Mathf.Abs(x) < 3.5f && z > -1f || x * x + z * z < 9f)) continue;  // keep the centre of the shot clear
-                    if (!near && h > 60f) continue;
-                    Place(Any(plants), parent, new Vector3(x, h - 0.05f, z), size, Range(0, 360));
-                    np++;
+                    float x = Range(-500f, 500f), z = Range(120f, 800f);
+                    if (!OpenGround(x, z, 80f) || ViewAngle(x, z) < 8f || groves.Any(o => Vector2.Distance(o.c, new Vector2(x, z)) < o.r + 30f)) continue;
+                    Place(Any(useTrees), parent, new Vector3(x, Ground(x, z) - 0.3f, z), Range(11f, 17f), Range(0, 360));
+                    nt++;
                 }
             }
-            if (trees.Count == 0) log.Add("No tree models found (looked for: " + string.Join(", ", TreeKeys) + ").");
-            log.Add($"Vegetation: {nt} trees, {np} ferns/plants.");
+
+            if (usePlants.Count > 0)
+            {
+                // the frame's bottom corners: ferns just inside them, plus a few beside the viewer
+                foreach (var p in new[] { new Vector2(-3.6f, 6.5f), new Vector2(3.8f, 6.8f), new Vector2(-5.6f, 8.6f), new Vector2(5.4f, 8.8f),
+                                          new Vector2(-3.4f, -1.5f), new Vector2(3.6f, -2.0f), new Vector2(-6f, 2f), new Vector2(6.5f, 1.5f) })
+                {
+                    Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.2f, 1.7f), Range(0, 360));
+                    np++;
+                }
+                int budget = plantCount;
+                // undergrowth ringing each grove
+                foreach (var (c, r) in groves)
+                {
+                    if (np >= budget) break;
+                    for (int i = 0; i < 18 && np < budget; i++)
+                    {
+                        float a = Range(0f, Mathf.PI * 2f), d = r * Range(0.7f, 1.35f);
+                        var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                        if (!OpenGround(p.x, p.y, 70f)) continue;
+                        Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.8f, 3.6f), Range(0, 360));
+                        np++;
+                    }
+                }
+                // clumps along the lake shore and on the overlook (sides and behind, not in the shot)
+                for (int k = 0; k < 60 && np < budget; k++)
+                {
+                    Vector2 ctr;
+                    if (k % 2 == 0)
+                    {
+                        float a = Range(0f, Mathf.PI * 2f), e = Range(1.45f, 1.9f);
+                        ctr = LakeCentre + new Vector2(Mathf.Cos(a) * LakeRadii.x, Mathf.Sin(a) * LakeRadii.y) * Mathf.Sqrt(e);
+                    }
+                    else
+                    {
+                        ctr = new Vector2(Range(-140f, 140f), Range(-120f, 8f));
+                        if (ctr.y > -4f && ViewAngle(ctr.x, ctr.y) < 45f) continue;     // nothing in front of the viewer except the corner ferns
+                    }
+                    foreach (var p in Scatter(ctr, 7f, rng.Next(4, 9), 1.6f))
+                    {
+                        if (np >= budget) break;
+                        if (LakeE(p.x, p.y) < 1.3f || Steepness(p.x, p.y) > 30f || p.sqrMagnitude < 9f) continue;
+                        Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.0f, 2.4f), Range(0, 360));
+                        np++;
+                    }
+                }
+            }
+            if (useTrees.Count == 0) log.Add("No tree models selected (looked for: " + string.Join(", ", TreeKeys) + ").");
+            log.Add($"Vegetation: {nt} trees in {groves.Count} groves, {np} ferns/plants in clumps.");
         }
 
         // ── dinosaurs ──
@@ -733,7 +931,7 @@ namespace BeyondTheFrame.EditorTools
 
             // a few grazers by the lake, visible from the start
             var grazers = new GameObject("Grazing_Dinos").transform; grazers.SetParent(root, false);
-            var spots = new[] { new Vector2(-118f, 214f), new Vector2(-70f, 312f), new Vector2(28f, 206f) };
+            var spots = new[] { new Vector2(-118f, 214f), new Vector2(-70f, 318f), new Vector2(42f, 198f) };
             for (int i = 0; i < spots.Length; i++)
             {
                 var spot = new GameObject("Grazer_" + i).transform;
@@ -890,7 +1088,7 @@ namespace BeyondTheFrame.EditorTools
                 var t = blockout.transform.Find(n);
                 if (t) { Undo.RecordObject(t.gameObject, "Hide blockout"); t.gameObject.SetActive(false); }
             }
-            foreach (var n in new[] { "Foreground_Rock_L", "Foreground_Rock_R", "FocalPoint_Spire", "Spire_Cap" })
+            foreach (var n in new[] { "FocalPoint_Spire", "Spire_Cap" })
             {
                 var t = blockout.transform.Find(n);
                 var r = t ? t.GetComponent<Renderer>() : null;

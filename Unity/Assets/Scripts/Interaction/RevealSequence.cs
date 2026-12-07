@@ -34,7 +34,7 @@ namespace BeyondTheFrame
         public float lightTargetIntensity = 2f;
         public float lightRampSeconds = 2f;
 
-        public UnityEvent onPlay;
+        public UnityEvent onPlay = new UnityEvent();
 
         bool[] enableInitial, disableInitial;
         float lightInitial;

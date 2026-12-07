@@ -21,6 +21,7 @@
 - forest_ground_06, https://polyhaven.com/a/forest_ground_06
 - rock_path, https://polyhaven.com/a/rock_path
 - brown_mud_03, https://polyhaven.com/a/brown_mud_03
+- leafy_grass, https://polyhaven.com/a/leafy_grass
 
 ## 3D models (Quaternius, CC0)
 

@@ -21,7 +21,9 @@ namespace BeyondTheFrame.EditorTools
     ///
     /// Finds the downloaded art and audio anywhere under Assets/ (Poly Haven sky + textures,
     /// Quaternius nature + dinosaur FBXs, Freesound clips by their download ID) and builds:
-    ///   sky + ambient light, a sculpted terrain painted with three layers, vegetation and rocks,
+    ///   sky + ambient light, a sculpted terrain (cliff walls, three waterfalls, two rivers, sinkholes, mesas,
+    ///   terraced hills, mountains) painted with up to four layers, water, jungle, tall grass, vegetation and rocks,
+    ///   pterosaurs, mist,
     ///   a rock spire (the gaze landmark), foreground framing, animated dinosaurs (herd + grazers),
     ///   every audio slot wired up, a film-look post-processing volume, and CREDITS.md.
     /// Everything it makes goes under "BTF_Art" and Assets/BeyondTheFrame/Generated, so you can
@@ -32,8 +34,8 @@ namespace BeyondTheFrame.EditorTools
         // ───────────────────────────── layout of the world (matches the blockout + rig) ─────────────────────────────
         const string Gen = "Assets/BeyondTheFrame/Generated";
         const float Floor = -39.6f;                          // valley floor, just above the lake surface (-39.9)
-        static readonly Vector3 TerrainOrigin = new Vector3(-1200f, -60f, -1200f);
-        static readonly Vector3 TerrainSize = new Vector3(2400f, 400f, 2400f);
+        static readonly Vector3 TerrainOrigin = new Vector3(-1200f, -80f, -1200f);
+        static readonly Vector3 TerrainSize = new Vector3(2400f, 520f, 2400f);
         static readonly Vector2 ValleyCentre = new Vector2(0f, 350f);
         static readonly Vector2 LakeCentre = new Vector2(-30f, 250f);
         static readonly Vector2 LakeRadii = new Vector2(85f, 58f);
@@ -77,7 +79,7 @@ namespace BeyondTheFrame.EditorTools
         // roles, in this order: 0 ground, 1 rock, 2 mud, 3 grass (the grass one is found by name, e.g. Poly Haven "aerial_grass_rock")
         readonly TexSet[] layers = { new TexSet("forest_ground_06", 7f), new TexSet("rock_path", 10f), new TexSet("brown_mud_03", 6f), new TexSet("", 8f) };
         readonly List<GameObject> trees = new List<GameObject>(), plants = new List<GameObject>(), rocks = new List<GameObject>(), grass = new List<GameObject>();
-        readonly List<GameObject> sauropods = new List<GameObject>(), herbivores = new List<GameObject>(), carnivores = new List<GameObject>();
+        readonly List<GameObject> sauropods = new List<GameObject>(), herbivores = new List<GameObject>(), carnivores = new List<GameObject>(), flyers = new List<GameObject>();
         AudioClip soundtrack, wind, water, jungle, footsteps, rumble, rustle, revealStinger, returnStinger, notification;
         readonly List<AudioClip> roars = new List<AudioClip>();
         readonly Dictionary<AudioClip, Sound> info = new Dictionary<AudioClip, Sound>();
@@ -85,7 +87,8 @@ namespace BeyondTheFrame.EditorTools
 
         bool allowNonCommercial = true;   // class use: NonCommercial licences are fine (credit still required)
         bool hideBlockout = true;
-        int seed = 1993, treeCount = 1100, plantCount = 2000, groundCount = 2800, rockCount = 160, dinoCount = 40;
+        int seed = 1993, treeCount = 1100, plantCount = 2000, groundCount = 2800, rockCount = 160, dinoCount = 55;
+        int jungleCount = 450, tallGrassCount = 7000, pteroCount = 12;
         bool includePredators = true;
         readonly HashSet<GameObject> excluded = new HashSet<GameObject>();
         bool showModelList;
@@ -99,6 +102,7 @@ namespace BeyondTheFrame.EditorTools
         // found but off by default (tick them in the window to use them): colourful or non-prehistoric looks
         static readonly string[] DefaultOffKeys = { "autumn", "snow", "winter" };   // plus anything whose leaves aren't green (checked by colour)
         static readonly string[] FoliageTexKeys = { "leaf", "leaves", "grass", "fern", "flower", "petal" };
+        static readonly string[] FlyerKeys = { "ptero", "pteranodon", "pterodactyl", "quetzalcoatlus", "dimorphodon" };
         static readonly string[] SauropodKeys = { "apatosaurus", "brachiosaurus", "diplodocus", "brontosaurus", "sauropod", "longneck" };
         static readonly string[] HerbivoreKeys = { "parasaurolophus", "stegosaurus", "triceratops", "ankylosaurus", "iguanodon" };
         static readonly string[] CarnivoreKeys = { "trex", "t-rex", "t_rex", "tyrannosaurus", "raptor", "allosaurus", "spinosaurus" };
@@ -153,6 +157,7 @@ namespace BeyondTheFrame.EditorTools
             ListLine("Sauropods (herd)", sauropods);
             ListLine("Other herbivores", herbivores);
             ListLine("Carnivores (predators option)", carnivores);
+            ListLine("Pterosaurs (optional; built-in silhouettes if none)", flyers);
             dinoYawOffset = EditorGUILayout.FloatField(new GUIContent("Dino yaw offset", "Set 180 if the dinosaurs walk backwards."), dinoYawOffset);
 
             Header("Audio");
@@ -181,9 +186,12 @@ namespace BeyondTheFrame.EditorTools
             rockCount = EditorGUILayout.IntSlider("Boulders", rockCount, 0, 400);
             dinoCount = EditorGUILayout.IntSlider("Ambient dinosaurs", dinoCount, 0, 100);
             includePredators = EditorGUILayout.Toggle("Predators (far from herds)", includePredators);
+            jungleCount = EditorGUILayout.IntSlider("Jungle trees (towering)", jungleCount, 0, 1200);
+            tallGrassCount = EditorGUILayout.IntSlider("Tall grass (in fields)", tallGrassCount, 0, 15000);
+            pteroCount = EditorGUILayout.IntSlider("Pterosaurs circling", pteroCount, 0, 30);
 
             EditorGUILayout.Space(8);
-            if (GUILayout.Button("Build art and audio into the scene", GUILayout.Height(34))) Build();
+            if (GUILayout.Button("Build art and audio into the scene", GUILayout.Height(34))) { Build(); GUIUtility.ExitGUI(); }
             EditorGUILayout.EndScrollView();
         }
 
@@ -221,7 +229,7 @@ namespace BeyondTheFrame.EditorTools
         static Color AverageColour(Material m)
         {
             Color tint = m.HasProperty("_BaseColor") ? m.GetColor("_BaseColor") : m.HasProperty("_Color") ? m.GetColor("_Color") : Color.white;
-            var tex = m.mainTexture;
+            var tex = MainTex(m);
             if (!tex) return tint;
             if (!texColour.TryGetValue(tex, out var c))
             {
@@ -262,8 +270,8 @@ namespace BeyondTheFrame.EditorTools
 
         static bool UsesTexture(GameObject go, params string[] keys) =>
             go.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials)
-              .Where(m => m && m.mainTexture)
-              .Any(m => keys.Any(k => m.mainTexture.name.ToLowerInvariant().Contains(k)));
+              .Where(m => m && MainTex(m))
+              .Any(m => keys.Any(k => MainTex(m).name.ToLowerInvariant().Contains(k)));
         static bool HasAny(string s, string[] keys) => keys.Any(s.Contains);
 
         void Scan()
@@ -288,7 +296,7 @@ namespace BeyondTheFrame.EditorTools
             }
 
             // models (FBX/OBJ); one per name, FBX preferred
-            trees.Clear(); plants.Clear(); rocks.Clear(); grass.Clear(); sauropods.Clear(); herbivores.Clear(); carnivores.Clear();
+            trees.Clear(); plants.Clear(); rocks.Clear(); grass.Clear(); sauropods.Clear(); herbivores.Clear(); carnivores.Clear(); flyers.Clear();
             var models = FindPaths("t:Model")
                 .GroupBy(p => Path.ChangeExtension(p, null).ToLowerInvariant())
                 .Select(g => g.OrderBy(p => p.EndsWith(".fbx", StringComparison.OrdinalIgnoreCase) ? 0 : 1).First());
@@ -297,7 +305,8 @@ namespace BeyondTheFrame.EditorTools
                 string k = FileKey(p), full = p.ToLowerInvariant();
                 var go = AssetDatabase.LoadAssetAtPath<GameObject>(p);
                 if (!go) continue;
-                if (HasAny(k, SauropodKeys)) sauropods.Add(go);
+                if (HasAny(k, FlyerKeys)) flyers.Add(go);
+                else if (HasAny(k, SauropodKeys)) sauropods.Add(go);
                 else if (HasAny(k, HerbivoreKeys)) herbivores.Add(go);
                 else if (HasAny(k, CarnivoreKeys)) carnivores.Add(go);
                 else if (full.Contains("dino")) herbivores.Add(go);           // unknown species in a dino pack
@@ -354,6 +363,11 @@ namespace BeyondTheFrame.EditorTools
 
         void Build()
         {
+            if (Application.isPlaying)
+            {
+                EditorUtility.DisplayDialog("Beyond the Frame", "Stop Play mode first.\n\nBuild changes the scene itself, and anything made during Play mode disappears when Play stops.", "OK");
+                return;
+            }
             log.Clear();
             rng = new Random(seed);
             matCache.Clear();
@@ -361,7 +375,9 @@ namespace BeyondTheFrame.EditorTools
 
             var old = GameObject.Find("BTF_Art");
             if (old) Undo.DestroyObjectImmediate(old);
-            if (AssetDatabase.IsValidFolder(Gen + "/Materials")) AssetDatabase.DeleteAsset(Gen + "/Materials");   // old art is gone, so its materials can go
+            foreach (var f in new[] { "/Materials", "/Meshes" })
+                if (AssetDatabase.IsValidFolder(Gen + f)) AssetDatabase.DeleteAsset(Gen + f);   // old art is gone, so its materials and meshes can go
+            stampInfo.Clear(); stampBuckets.Clear(); stampMeshes = 0; waterSounds.Clear();
             var root = new GameObject("BTF_Art");
             Undo.RegisterCreatedObjectUndo(root, "Build Beyond the Frame art");
 
@@ -373,8 +389,12 @@ namespace BeyondTheFrame.EditorTools
                 if (!blockout) log.Add("No BTF_Valley_Blockout in the scene: herd, spire and framing rocks skipped.");
                 Step("Rocks and spire", 0.4f); BuildRocks(root.transform, blockout);
                 Step("Viewpoints", 0.5f); FixViewpoints();
-                Step("Vegetation", 0.55f); BuildVegetation(root.transform);
+                Step("Water: falls, rivers, pools", 0.45f); BuildWater(root.transform, blockout);
+                Step("Vegetation", 0.5f); BuildVegetation(root.transform);
+                Step("Jungle and tall grass", 0.6f); BuildJungle(root.transform);
+                Step("Merging plants", 0.66f); FlushStamps(vegRoot);
                 Step("Dinosaurs", 0.7f); BuildDinosaurs(root.transform, blockout);
+                Step("Pterosaurs and mist", 0.8f); BuildSkyLife(root.transform);
                 Step("Audio", 0.85f); BuildAudio(root.transform);
                 Step("Film look", 0.92f); BuildPostProcessing(root.transform);
                 if (blockout && hideBlockout) HideBlockout(blockout);
@@ -437,9 +457,9 @@ namespace BeyondTheFrame.EditorTools
             RenderSettings.ambientMode = AmbientMode.Skybox;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = new Color(0.72f, 0.80f, 0.86f);   // pale sky haze instead of flat grey
-            RenderSettings.fogStartDistance = 180f;
-            RenderSettings.fogEndDistance = 2600f;
+            RenderSettings.fogColor = new Color(0.70f, 0.78f, 0.80f);   // humid haze instead of flat grey
+            RenderSettings.fogStartDistance = 150f;
+            RenderSettings.fogEndDistance = 2400f;
             DynamicGI.UpdateEnvironment();
             log.Add($"Sky: {sky.name}. Tune exposure/rotation on Generated/BTF_Sky.mat; match the sun light to the sky's sun.");
         }
@@ -475,9 +495,129 @@ namespace BeyondTheFrame.EditorTools
         // mesas: x, z, radius, height above the valley floor (none in the centre of the shot)
         static readonly Vector4[] Mesas =
         {
-            new Vector4(-330f, 520f, 70f, 55f), new Vector4(345f, 245f, 58f, 38f), new Vector4(-440f, 190f, 55f, 32f),
-            new Vector4(265f, 690f, 85f, 62f), new Vector4(-130f, 770f, 52f, 44f),
+            new Vector4(-420f, 480f, 65f, 55f), new Vector4(345f, 245f, 58f, 38f), new Vector4(-440f, 190f, 55f, 32f),
+            new Vector4(-130f, 770f, 52f, 44f),
         };
+
+        // cliff walls: long flat-topped blocks with sheer sides (the first three carry the waterfalls)
+        struct Escarp
+        {
+            public Vector2 a, b; public float r, h;
+            public Escarp(float ax, float az, float bx, float bz, float r, float h) { a = new Vector2(ax, az); b = new Vector2(bx, bz); this.r = r; this.h = h; }
+        }
+        static readonly Escarp[] Escarps =
+        {
+            new Escarp(-330f, 600f, -200f, 640f, 45f, 115f),   // left falls (the hero, ~115 m)
+            new Escarp(230f, 700f, 330f, 640f, 40f, 92f),      // right falls
+            new Escarp(-120f, 880f, 150f, 900f, 40f, 120f),    // the back wall behind the spire, a thin ribbon fall
+            new Escarp(-560f, 150f, -470f, 400f, 32f, 70f),
+            new Escarp(480f, 330f, 560f, 540f, 30f, 80f),
+        };
+
+        // sinkholes: x, z, radius, depth (the two deepest hold water)
+        static readonly Vector4[] Pits =
+        {
+            new Vector4(-275f, 385f, 18f, 24f), new Vector4(255f, 455f, 20f, 26f), new Vector4(-95f, 565f, 14f, 20f),
+            new Vector4(175f, 190f, 13f, 16f), new Vector4(380f, 430f, 15f, 20f),
+        };
+        static bool PitHasWater(int i) => Pits[i].w >= 24f;
+
+        class Falls
+        {
+            public Vector2 lip, pool, n, along;
+            public float width, level, poolR, top;
+            public int river = -1;
+        }
+
+        /// <summary>A waterfall pouring over cliff wall e at t (0..1 along it), towards the viewer, into a pool at level.</summary>
+        static Falls FallsOn(int e, float t, float width, float level)
+        {
+            var E = Escarps[e];
+            var along = (E.b - E.a).normalized;
+            var P = Vector2.Lerp(E.a, E.b, t);
+            var n = new Vector2(along.y, -along.x);
+            if (Vector2.Dot(n, -P) < 0f) n = -n;                     // face the overlook
+            float top = Floor + E.h, drop = top - level;
+            float reach = 7f * Mathf.Sqrt(2f * drop / 9.81f);           // thrown out at 7 m/s, lands this far out
+            return new Falls
+            {
+                lip = P + n * (E.r - 3f), pool = P + n * (E.r - 3f + reach), n = n, along = along,
+                width = width, level = level, poolR = width + 6f, top = top,
+            };
+        }
+
+        static readonly Falls[] AllFalls =
+        {
+            FallsOn(0, 0.6f, 16f, -38.4f),
+            FallsOn(1, 0.35f, 11f, -38.2f),
+            FallsOn(2, 0.25f, 7f, -37.4f),
+        };
+
+        class River
+        {
+            public Vector2[] p; public float[] cum; public float len, w, depth, y0, y1; public Vector2 min, max;
+            public float Level(float t) => Mathf.Lerp(y0, y1, t);
+        }
+
+        /// <summary>A river through the control points, smoothed (Catmull-Rom), water level falling from y0 to y1.</summary>
+        static River MakeRiver(Vector2[] ctrl, float w, float y0, float y1)
+        {
+            var pts = new List<Vector2>();
+            for (int i = 0; i < ctrl.Length - 1; i++)
+            {
+                Vector2 p0 = ctrl[Mathf.Max(0, i - 1)], p1 = ctrl[i], p2 = ctrl[i + 1], p3 = ctrl[Mathf.Min(ctrl.Length - 1, i + 2)];
+                for (int s = 0; s < 6; s++)
+                {
+                    float t = s / 6f, t2 = t * t, t3 = t2 * t;
+                    pts.Add(0.5f * (2f * p1 + (p2 - p0) * t + (2f * p0 - 5f * p1 + 4f * p2 - p3) * t2 + (3f * p1 - p0 - 3f * p2 + p3) * t3));
+                }
+            }
+            pts.Add(ctrl[ctrl.Length - 1]);
+            var r = new River { p = pts.ToArray(), w = w, depth = 2.4f, y0 = y0, y1 = y1, cum = new float[pts.Count] };
+            for (int i = 1; i < pts.Count; i++) r.cum[i] = r.cum[i - 1] + Vector2.Distance(pts[i - 1], pts[i]);
+            r.len = r.cum[pts.Count - 1];
+            r.min = new Vector2(pts.Min(q => q.x), pts.Min(q => q.y)) - Vector2.one * (3f * w);
+            r.max = new Vector2(pts.Max(q => q.x), pts.Max(q => q.y)) + Vector2.one * (3f * w);
+            return r;
+        }
+
+        static readonly River[] Rivers = MakeRivers();
+
+        static River[] MakeRivers()
+        {
+            var a = MakeRiver(new[] { AllFalls[0].pool, new Vector2(-205f, 500f), new Vector2(-190f, 455f), new Vector2(-160f, 410f),
+                                      new Vector2(-125f, 360f), new Vector2(-95f, 315f), new Vector2(-72f, 282f) }, 16f, AllFalls[0].level, -40.05f);
+            var b = MakeRiver(new[] { AllFalls[1].pool, new Vector2(205f, 575f), new Vector2(180f, 530f), new Vector2(140f, 480f),
+                                      new Vector2(110f, 430f), new Vector2(95f, 380f), new Vector2(70f, 330f), new Vector2(35f, 290f) }, 11f, AllFalls[1].level, -40.05f);
+            AllFalls[0].river = 0; AllFalls[1].river = 1;
+            return new[] { a, b };
+        }
+
+        static float SegDist(Vector2 p, Vector2 a, Vector2 b, out float t)
+        {
+            var ab = b - a;
+            float l2 = ab.sqrMagnitude;
+            t = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2) : 0f;
+            return Vector2.Distance(p, a + ab * t);
+        }
+
+        /// <summary>Distance to the nearest river (and which one, and how far along it, 0..1).</summary>
+        static float RiverDist(float x, float z, out int which, out float along)
+        {
+            float best = 1e9f; which = -1; along = 0f;
+            var p = new Vector2(x, z);
+            for (int k = 0; k < Rivers.Length; k++)
+            {
+                var r = Rivers[k];
+                if (x < r.min.x || x > r.max.x || z < r.min.y || z > r.max.y) continue;
+                for (int i = 0; i < r.p.Length - 1; i++)
+                {
+                    float d = SegDist(p, r.p[i], r.p[i + 1], out float t);
+                    if (d < best) { best = d; which = k; along = (r.cum[i] + t * (r.cum[i + 1] - r.cum[i])) / r.len; }
+                }
+            }
+            return best;
+        }
 
         /// <summary>Ridged noise (0..1): sharp crests instead of round bumps.</summary>
         static float Ridged(float x, float z, int octaves, float freq)
@@ -492,50 +632,107 @@ namespace BeyondTheFrame.EditorTools
             return sum / norm;
         }
 
-        /// <summary>1 where hills may rise; 0 at the lake, herd path, spire, VP1 and right under the overlook.</summary>
-        static float FormationMask(float x, float z)
+        /// <summary>1 where hills may rise; 0 at the lake, rivers, pools, herd path, spire, VP1, under the overlook
+        /// and along the lines of sight to the waterfalls.</summary>
+        static float FormationMask(float x, float z, float riverD)
         {
             float m = Smooth(1.8f, 3.2f, LakeE(x, z));
             m *= 1f - Corridor(x, z);
-            m *= Smooth(80f, 130f, Vector2.Distance(new Vector2(x, z), SpireXZ));
-            m *= Smooth(40f, 70f, Vector2.Distance(new Vector2(x, z), new Vector2(-150f, 285f)));
-            m *= Smooth(110f, 190f, Mathf.Sqrt(x * x + z * z));
+            var p = new Vector2(x, z);
+            m *= Smooth(80f, 130f, Vector2.Distance(p, SpireXZ));
+            m *= Smooth(40f, 70f, Vector2.Distance(p, new Vector2(-150f, 285f)));
+            m *= Smooth(110f, 190f, p.magnitude);
+            m *= Smooth(25f, 70f, riverD);
+            foreach (var f in AllFalls)
+            {
+                m *= Smooth(f.poolR + 20f, f.poolR + 80f, Vector2.Distance(p, f.pool));
+                m *= Smooth(25f, 75f, SegDist(p, Vector2.zero, f.pool, out _));
+            }
             return m;
         }
 
         /// <summary>World height (m) of the sculpted valley. The viewer's overlook is at y = 0.</summary>
         public static float Height(float x, float z)
         {
+            var p = new Vector2(x, z);
+            float riverD = RiverDist(x, z, out int river, out float along);
             float corridor = Corridor(x, z);
             float valley = Floor + 3f * Fbm(x, z, 3, 0.006f) * (1f - corridor);   // flat where the herd walks
             valley -= 6f * Smooth(1.05f, 0.55f, LakeE(x, z));                     // lake bowl
 
-            // rolling hills, with sharper ridgelines in some areas
-            float fm = FormationMask(x, z);
-            float ridgeZones = Smooth(0.45f, 0.7f, Mathf.PerlinNoise(x * 0.0021f + 7f, z * 0.0021f + 3f));
-            valley += fm * (16f * Fbm(x, z, 4, 0.0032f) + 22f * Ridged(x, z, 3, 0.005f) * ridgeZones);
+            // hills: rolling, ridged in places, stepped into cliff bands in others
+            float fm = FormationMask(x, z, riverD);
+            if (fm > 0f)
+            {
+                float ridgeZones = Smooth(0.45f, 0.7f, Mathf.PerlinNoise(x * 0.0021f + 7f, z * 0.0021f + 3f));
+                float hill = 18f * Fbm(x, z, 4, 0.0032f) + 26f * Ridged(x, z, 3, 0.005f) * ridgeZones;
+                float step = 9f, q = hill / step, fl = Mathf.Floor(q);
+                float terraced = step * (fl + Smooth(0.6f, 1f, q - fl));
+                hill = Mathf.Lerp(hill, terraced, Smooth(0.5f, 0.62f, Mathf.PerlinNoise(x * 0.003f + 71f, z * 0.003f + 19f)));
+                valley += fm * hill;
+            }
 
             // mesas: flat tops, steep sides
             foreach (var m in Mesas)
             {
-                float d = Vector2.Distance(new Vector2(x, z), new Vector2(m.x, m.y));
+                float d = Vector2.Distance(p, new Vector2(m.x, m.y));
                 if (d > m.z + 25f) continue;
-                float wob = 1f + 0.15f * (Mathf.PerlinNoise(x * 0.03f + m.x * 0.01f, z * 0.03f + m.y * 0.01f) - 0.5f);
+                float wob = 1f + 0.15f * (Mathf.PerlinNoise(x * 0.03f + m.x * 0.01f, z * 0.03f + m.y * 0.01f) - 0.5f)
+                               + 0.10f * (Mathf.PerlinNoise(x * 0.12f + 7f, z * 0.12f + 41f) - 0.5f);
                 float k = Smooth(m.z * wob + 10f, m.z * wob - 3f, d);
                 float top = Floor + m.w + 2.5f * Fbm(x, z, 2, 0.02f);
                 valley = Mathf.Max(valley, Mathf.Lerp(valley, top, k));
             }
 
-            // mountains: a ring whose inner edge and height wander, with sharp ridges
-            float r = Vector2.Distance(new Vector2(x, z), ValleyCentre);
+            // cliff walls: sheer faces, flat tops
+            foreach (var e in Escarps)
+            {
+                float d = SegDist(p, e.a, e.b, out _);
+                if (d > e.r + 30f) continue;
+                float wob = 1f + 0.18f * (Mathf.PerlinNoise(x * 0.025f + e.a.x * 0.01f, z * 0.025f + e.a.y * 0.01f) - 0.5f)
+                               + 0.10f * (Mathf.PerlinNoise(x * 0.11f + 13f, z * 0.11f + 29f) - 0.5f);      // buttresses and gullies down the faces
+                float k = Smooth(e.r * wob + 12f, e.r * wob - 2f, d);
+                float top = Floor + e.h + 3f * Fbm(x, z, 3, 0.02f) + 6f * Ridged(x, z, 2, 0.012f);
+                valley = Mathf.Max(valley, Mathf.Lerp(valley, top, k));
+            }
+
+            // mountains: a ring whose inner edge and height wander, with sharp ridges and peaks
+            float r = Vector2.Distance(p, ValleyCentre);
             float ang = Mathf.Atan2(z - ValleyCentre.y, x - ValleyCentre.x);
-            float inner = 470f + 160f * Mathf.PerlinNoise(Mathf.Cos(ang) * 1.6f + 11f, Mathf.Sin(ang) * 1.6f + 11f);
+            float inner = 440f + 150f * Mathf.PerlinNoise(Mathf.Cos(ang) * 1.6f + 11f, Mathf.Sin(ang) * 1.6f + 11f);
             float ridge = 0.5f + 0.5f * Mathf.PerlinNoise(Mathf.Cos(ang) * 2.2f + 5f, Mathf.Sin(ang) * 2.2f + 5f);
-            float mountains = Smooth(inner, inner + 340f, r) * 250f * ridge * (0.55f + 0.65f * Ridged(x, z, 4, 0.0032f));
+            float rg = Ridged(x, z, 4, 0.0032f);
+            float mountains = Smooth(inner, inner + 320f, r) * 300f * ridge * (0.5f + 0.5f * rg + 0.35f * rg * rg);
             float h = valley + mountains;
 
+            // waterfalls: a notch the water runs through at the lip, and a plunge pool below
+            foreach (var f in AllFalls)
+            {
+                float dn = SegDist(p, f.lip - f.n * 45f, f.lip + f.n * 6f, out _);
+                if (dn < f.width) h -= 2.5f * Smooth(f.width * 0.6f, f.width * 0.25f, dn);
+                float dp = Vector2.Distance(p, f.pool);
+                if (dp < f.poolR + 10f) h = Mathf.Lerp(h, Mathf.Min(h, f.level - 4f), Smooth(f.poolR + 8f, f.poolR * 0.5f, dp));
+            }
+
+            // rivers: a bed below the water level, falling gently from the falls to the lake
+            if (river >= 0)
+            {
+                var rv = Rivers[river];
+                float carve = Smooth(rv.w * 1.6f, rv.w * 0.45f, riverD);
+                if (carve > 0f) h = Mathf.Lerp(h, Mathf.Min(h, rv.Level(along) - rv.depth), carve);
+            }
+
+            // sinkholes: sheer walls, a rough floor
+            foreach (var pit in Pits)
+            {
+                float d = Vector2.Distance(p, new Vector2(pit.x, pit.y));
+                if (d > pit.z + 6f) continue;
+                float wob = 1f + 0.2f * (Mathf.PerlinNoise(x * 0.08f + pit.x, z * 0.08f + pit.y) - 0.5f);
+                h -= pit.w * Smooth(pit.z * wob + 3f, pit.z * wob * 0.7f, d) * (0.85f + 0.3f * Mathf.PerlinNoise(x * 0.2f, z * 0.2f));
+            }
+
             float plateau = PlateauMask(x, z);
-            float dv = Mathf.Sqrt(x * x + z * z);
+            float dv = p.magnitude;
             float top2 = Smooth(10f, 40f, dv) * 2.5f * Fbm(x, z, 3, 0.03f) + Mathf.Max(0f, -z - 20f) * 0.12f;
             return Mathf.Lerp(h, Mathf.Max(top2, h), plateau);
         }
@@ -593,6 +790,9 @@ namespace BeyondTheFrame.EditorTools
                         float h = Height(x, z), steep = td.GetSteepness(nx, nz);
                         float rock = Mathf.Max(Smooth(26f, 40f, steep), Smooth(110f, 190f, h));
                         float mud = Mathf.Max(Smooth(1.9f, 1.1f, LakeE(x, z)), 0.7f * Corridor(x, z) * Smooth(0.55f, 0.7f, Mathf.PerlinNoise(x * 0.02f, z * 0.02f)));
+                        float rd = RiverDist(x, z, out int rv, out _);
+                        if (rv >= 0) mud = Mathf.Max(mud, Smooth(Rivers[rv].w * 2.2f, Rivers[rv].w * 1.1f, rd));
+                        foreach (var f in AllFalls) mud = Mathf.Max(mud, Smooth(f.poolR + 12f, f.poolR + 2f, Vector2.Distance(new Vector2(x, z), f.pool)));
                         mud *= Smooth(-20f, -32f, h);
                         // grass on gentle valley ground, in patches (only if a grass texture was found)
                         float grassW = Smooth(20f, 8f, steep) * Smooth(140f, 40f, h) * Smooth(0.35f, 0.6f, Mathf.PerlinNoise(x * 0.008f + 40f, z * 0.008f + 40f));
@@ -676,27 +876,38 @@ namespace BeyondTheFrame.EditorTools
         static bool NeedsCutout(Material m)
         {
             if (!m) return false;
-            var tex = m.mainTexture;
+            var tex = MainTex(m);
             if (!tex) return false;
             if (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(tex)) is TextureImporter ti && ti.DoesSourceTextureHaveAlpha()) return true;
             return HasAny(tex.name.ToLowerInvariant(), FoliageTexKeys);
         }
 
-        static bool IsUrp(Material m) => m && m.shader && m.shader.isSupported && m.shader.name.StartsWith("Universal Render Pipeline");
+        /// <summary>The material's colour texture, whatever its shader calls it (no warning if it has none).</summary>
+        static Texture MainTex(Material m)
+        {
+            if (!m) return null;
+            foreach (var p in new[] { "_BaseMap", "_MainTex", "_BaseColorMap", "_base_color_texture", "_Albedo" })
+                if (m.HasProperty(p) && m.GetTexture(p)) return m.GetTexture(p);
+            return null;
+        }
+
+        static bool IsUrp(Material m) => m && m.shader && m.shader.isSupported &&
+            (m.shader.name.StartsWith("Universal Render Pipeline") || m.shader.name.StartsWith("Shader Graphs/"));   // shader graphs that compile for URP are fine as they are
 
         Material FixMaterial(Material src)
         {
             if (!src) return src;
             bool cut = NeedsCutout(src), urp = IsUrp(src);
             if (!cut && urp) return src;
-            string key = $"{src.name}|{(src.mainTexture ? src.mainTexture.name : "none")}|{(cut ? "cut" : "opaque")}";
+            var srcTex = MainTex(src);
+            string key = $"{src.name}|{(srcTex ? srcTex.name : "none")}|{(cut ? "cut" : "opaque")}";
             if (matCache.TryGetValue(key, out var m)) return m;
 
             if (urp) m = new Material(src);
             else
             {
                 m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                if (src.mainTexture) m.SetTexture("_BaseMap", src.mainTexture);
+                if (srcTex) m.SetTexture("_BaseMap", srcTex);
                 if (src.HasProperty("_Color")) m.SetColor("_BaseColor", src.GetColor("_Color"));
                 if (src.HasProperty("_BumpMap") && src.GetTexture("_BumpMap"))
                 {
@@ -750,7 +961,115 @@ namespace BeyondTheFrame.EditorTools
             if (Vector2.Distance(new Vector2(x, z), SpireXZ) < clearSpire) return false;            // the landmark stands alone
             if (Vector2.Distance(new Vector2(x, z), VP1XZ) < 25f) return false;                     // room to stand at VP1
             if (Steepness(x, z) > 26f) return false;
+            if (InWater(x, z, 1f)) return false;
             return true;
+        }
+
+        /// <summary>True in a river (plus margin × width), a plunge pool, a sinkhole, or under a waterfall.</summary>
+        static bool InWater(float x, float z, float margin)
+        {
+            var p = new Vector2(x, z);
+            float rd = RiverDist(x, z, out int rv, out _);
+            if (rv >= 0 && rd < Rivers[rv].w * (0.6f + margin * 0.7f)) return true;
+            foreach (var f in AllFalls)
+            {
+                if (Vector2.Distance(p, f.pool) < f.poolR + 4f * margin) return true;
+                if (SegDist(p, f.lip, f.pool, out _) < f.width * 0.7f + 3f) return true;
+            }
+            foreach (var pit in Pits)
+                if (Vector2.Distance(p, new Vector2(pit.x, pit.y)) < pit.z + 5f) return true;
+            return false;
+        }
+
+        // ── stamping: small plants and grass are merged into a few big meshes per 48 m cell ──
+        // (thousands of separate objects are slow in VR; merged meshes draw in a handful of calls)
+        class StampPart { public Mesh mesh; public int sub; public Material mat; public Matrix4x4 local; }
+        class StampInfo { public List<StampPart> parts = new List<StampPart>(); public Vector3 size; public float minY; }
+        readonly Dictionary<GameObject, StampInfo> stampInfo = new Dictionary<GameObject, StampInfo>();
+        readonly Dictionary<(int, int, Material, bool), List<CombineInstance>> stampBuckets = new Dictionary<(int, int, Material, bool), List<CombineInstance>>();
+        const float StampCell = 48f;
+
+        StampInfo InfoFor(GameObject prefab)
+        {
+            if (stampInfo.TryGetValue(prefab, out var info)) return info;
+            info = new StampInfo();
+            // merging needs the mesh data readable (only this model's import setting changes)
+            if (AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(prefab)) is ModelImporter mi && !mi.isReadable)
+            {
+                mi.isReadable = true;
+                mi.SaveAndReimport();
+            }
+            var tmp = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            tmp.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            tmp.transform.localScale = Vector3.one;
+            var b = WorldBounds(tmp);
+            info.size = b.size; info.minY = b.min.y;
+            var lod = tmp.GetComponentInChildren<LODGroup>();
+            var allowed = lod != null && lod.GetLODs().Length > 0 ? new HashSet<Renderer>(lod.GetLODs()[0].renderers) : null;   // LOD0 only
+            foreach (var mf in tmp.GetComponentsInChildren<MeshFilter>())
+            {
+                var mr = mf.GetComponent<MeshRenderer>();
+                if (!mr || !mf.sharedMesh || (allowed != null && !allowed.Contains(mr))) continue;
+                var mats = mr.sharedMaterials;
+                for (int sub = 0; sub < mf.sharedMesh.subMeshCount; sub++)
+                {
+                    var mat = FixMaterial(mats.Length > 0 ? mats[Mathf.Min(sub, mats.Length - 1)] : null);
+                    if (!mat) continue;
+                    info.parts.Add(new StampPart { mesh = mf.sharedMesh, sub = sub, mat = mat, local = mf.transform.localToWorldMatrix });
+                }
+            }
+            Object.DestroyImmediate(tmp);
+            return stampInfo[prefab] = info;
+        }
+
+        /// <summary>Like Place, but merged into the cell's mesh instead of a separate object.</summary>
+        void Stamp(GameObject prefab, Vector3 pos, float height, float yaw, float width = 0f, bool castShadows = true)
+        {
+            var info = InfoFor(prefab);
+            if (info.parts.Count == 0) { Place(prefab, stampFallback, pos, height, yaw, width); return; }
+            float sy = info.size.y > 1e-3f ? height / info.size.y : 1f;
+            float sxz = width > 0f ? width / Mathf.Max(1e-3f, Mathf.Max(info.size.x, info.size.z)) : sy;
+            var world = Matrix4x4.TRS(pos - Vector3.up * (info.minY * sy), Quaternion.Euler(0f, yaw, 0f), new Vector3(sxz, sy, sxz));
+            int cx = Mathf.FloorToInt(pos.x / StampCell), cz = Mathf.FloorToInt(pos.z / StampCell);
+            foreach (var part in info.parts)
+            {
+                var key = (cx, cz, part.mat, castShadows);
+                if (!stampBuckets.TryGetValue(key, out var list)) stampBuckets[key] = list = new List<CombineInstance>();
+                list.Add(new CombineInstance { mesh = part.mesh, subMeshIndex = part.sub, transform = world * part.local });
+            }
+        }
+
+        Transform stampFallback, vegRoot;
+        int stampMeshes;
+
+        /// <summary>Build the merged meshes (saved under Generated/Meshes) and put them under parent.</summary>
+        void FlushStamps(Transform parent)
+        {
+            Folder(Gen + "/Meshes");
+            foreach (var kv in stampBuckets)
+            {
+                var all = kv.Value;
+                int start = 0;
+                while (start < all.Count)
+                {
+                    int verts = 0, end = start;
+                    while (end < all.Count && (end == start || verts + all[end].mesh.vertexCount < 600000)) { verts += all[end].mesh.vertexCount; end++; }
+                    var mesh = new Mesh { name = $"BTF_Stamp_{stampMeshes}", indexFormat = IndexFormat.UInt32 };
+                    mesh.CombineMeshes(all.GetRange(start, end - start).ToArray(), true, true);
+                    mesh.RecalculateBounds();
+                    AssetDatabase.CreateAsset(mesh, $"{Gen}/Meshes/{mesh.name}.asset");
+                    var go = new GameObject(mesh.name);
+                    go.transform.SetParent(parent, false);
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterial = kv.Key.Item3;
+                    mr.shadowCastingMode = kv.Key.Item4 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+                    GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
+                    stampMeshes++;
+                    start = end;
+                }
+            }
+            stampBuckets.Clear();
         }
 
         /// <summary>Points inside a disc, kept at least minGap apart (cheap dart throwing).</summary>
@@ -834,6 +1153,26 @@ namespace BeyondTheFrame.EditorTools
                     placed++;
                 }
             }
+            // tumbled boulders around the plunge pools and the sinkhole rims
+            foreach (var f in AllFalls)
+                for (int i = 0; i < 12; i++)
+                {
+                    float a = Range(0f, Mathf.PI * 2f), d = f.poolR + Range(1f, 10f);
+                    var q = f.pool + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                    if (SegDist(q, f.lip, f.pool, out _) < f.width * 0.6f) continue;   // not in the falling water
+                    float h = Range(2f, 6f);
+                    Place(Any(useRocks), parent, new Vector3(q.x, Ground(q.x, q.y) - h * 0.3f, q.y), h, Range(0, 360));
+                    placed++;
+                }
+            foreach (var pit in Pits)
+                for (int i = 0; i < 7; i++)
+                {
+                    float a = Range(0f, Mathf.PI * 2f), d = pit.z + Range(4f, 9f);
+                    float x = pit.x + Mathf.Cos(a) * d, z = pit.y + Mathf.Sin(a) * d;
+                    float h = Range(1.2f, 3.5f);
+                    Place(Any(useRocks), parent, new Vector3(x, Ground(x, z) - h * 0.3f, z), h, Range(0, 360));
+                    placed++;
+                }
             var forms = new GameObject("Formations").transform; forms.SetParent(root, false);
             int pillars = 0;
             for (int i = 0; i < 120 && pillars < 24; i++)
@@ -846,7 +1185,7 @@ namespace BeyondTheFrame.EditorTools
                     c = new Vector2(ms.x, ms.y) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * (ms.z + Range(15f, 45f));
                 }
                 else c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(420f, 560f);
-                if (LakeE(c.x, c.y) < 2f || Corridor(c.x, c.y) > 0.3f || Vector2.Distance(c, SpireXZ) < 120f) continue;
+                if (LakeE(c.x, c.y) < 2f || Corridor(c.x, c.y) > 0.3f || Vector2.Distance(c, SpireXZ) < 120f || InWater(c.x, c.y, 2f) || BlocksView(c)) continue;
                 if (Ground(c.x, c.y) > 120f || (ViewAngle(c.x, c.y) < 5f && c.y < 500f)) continue;
                 foreach (var p in Scatter(c, 12f, rng.Next(1, 4), 7f))
                 {
@@ -880,6 +1219,7 @@ namespace BeyondTheFrame.EditorTools
         void BuildVegetation(Transform root)
         {
             var parent = new GameObject("Vegetation").transform; parent.SetParent(root, false);
+            vegRoot = parent; stampFallback = parent;
             var useTrees = Use(trees);
             var usePlants = Use(plants);
             int nt = 0, np = 0;
@@ -903,6 +1243,7 @@ namespace BeyondTheFrame.EditorTools
                     if (!OpenGround(c.x, c.y, 80f) || Ground(c.x, c.y) > 140f) continue;
                     if (c.y > 0f && ViewAngle(c.x, c.y) < 8f && c.y < 480f) continue;   // keep the centre of the shot (lake, spire) open
                     if (groves.Any(o => Vector2.Distance(o.c, c) < o.r + r + 25f)) continue;  // clearings between groves
+                    if (AllFalls.Any(f => c.magnitude > 150f && SegDist(c, Vector2.zero, f.lip, out _) < r + 25f)) continue;   // keep the falls in view
                     groves.Add((c, r));
                 }
 
@@ -914,7 +1255,7 @@ namespace BeyondTheFrame.EditorTools
                     {
                         if (!OpenGround(p.x, p.y, 70f)) continue;
                         float centreness = 1f - Vector2.Distance(p, c) / r;            // taller in the middle of a grove
-                        float h = Mathf.Lerp(13f, 26f, centreness) * Range(0.85f, 1.15f);
+                        float h = Mathf.Lerp(16f, 34f, centreness) * Range(0.85f, 1.15f);
                         Place(Any(fam), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.3f, p.y), h, Range(0, 360));
                         nt++;
                     }
@@ -924,7 +1265,7 @@ namespace BeyondTheFrame.EditorTools
                 {
                     float x = Range(-500f, 500f), z = Range(120f, 800f);
                     if (!OpenGround(x, z, 80f) || ViewAngle(x, z) < 8f || groves.Any(o => Vector2.Distance(o.c, new Vector2(x, z)) < o.r + 30f)) continue;
-                    Place(Any(useTrees), parent, new Vector3(x, Ground(x, z) - 0.3f, z), Range(11f, 17f), Range(0, 360));
+                    Place(Any(useTrees), parent, new Vector3(x, Ground(x, z) - 0.3f, z), Range(14f, 24f), Range(0, 360));
                     nt++;
                 }
             }
@@ -935,7 +1276,7 @@ namespace BeyondTheFrame.EditorTools
                 foreach (var p in new[] { new Vector2(-1.9f, 3.3f), new Vector2(2.0f, 3.4f), new Vector2(-2.9f, 3.9f), new Vector2(3.0f, 3.8f),
                                           new Vector2(-3.4f, -1.5f), new Vector2(3.6f, -2.0f), new Vector2(-6f, 1.5f), new Vector2(6.5f, 1.0f) })
                 {
-                    Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), p.y > 3f ? Range(0.9f, 1.2f) : Range(1.2f, 1.7f), Range(0, 360));
+                    Stamp(Any(usePlants), new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), p.y > 3f ? Range(0.9f, 1.2f) : Range(1.2f, 1.7f), Range(0, 360));
                     np++;
                 }
                 int budget = plantCount;
@@ -948,10 +1289,36 @@ namespace BeyondTheFrame.EditorTools
                         float a = Range(0f, Mathf.PI * 2f), d = r * Range(0.7f, 1.35f);
                         var p = c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
                         if (!OpenGround(p.x, p.y, 70f)) continue;
-                        Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(2.0f, 4.5f), Range(0, 360));
+                        Stamp(Any(usePlants), new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(2.0f, 4.5f), Range(0, 360));
                         np++;
                     }
                 }
+                // reeds and ferns along both river banks
+                foreach (var rv in Rivers)
+                    for (int k = 0; k < (int)(rv.len / 9f) && np < budget + 900; k++)
+                    {
+                        float t = Range(0f, 1f);
+                        int i = Mathf.Min(rv.p.Length - 2, (int)(t * (rv.p.Length - 1)));
+                        var dir = (rv.p[i + 1] - rv.p[i]).normalized;
+                        var side = new Vector2(-dir.y, dir.x) * (rng.Next(2) == 0 ? -1f : 1f);
+                        var c = Vector2.Lerp(rv.p[i], rv.p[i + 1], Range(0f, 1f)) + side * rv.w * Range(1.05f, 1.6f);
+                        foreach (var q in Scatter(c, 4f, rng.Next(3, 7), 1.3f))
+                        {
+                            if (InWater(q.x, q.y, 0f) || Steepness(q.x, q.y) > 32f) continue;
+                            Stamp(Any(usePlants), new Vector3(q.x, Ground(q.x, q.y) - 0.05f, q.y), Range(1.2f, 3.2f), Range(0, 360));
+                            np++;
+                        }
+                    }
+                // ferns hanging over the rims of the sinkholes
+                foreach (var pit in Pits)
+                    for (int k = 0; k < 26; k++)
+                    {
+                        float a = Range(0f, Mathf.PI * 2f), d = pit.z + Range(4.5f, 9f);
+                        float x = pit.x + Mathf.Cos(a) * d, z = pit.y + Mathf.Sin(a) * d;
+                        if (Steepness(x, z) > 34f) continue;
+                        Stamp(Any(usePlants), new Vector3(x, Ground(x, z) - 0.05f, z), Range(1.5f, 3.5f), Range(0, 360));
+                        np++;
+                    }
                 // clumps along the lake shore and on the overlook (sides and behind, not in the shot)
                 for (int k = 0; k < 220 && np < budget; k++)
                 {
@@ -970,7 +1337,7 @@ namespace BeyondTheFrame.EditorTools
                     {
                         if (np >= budget) break;
                         if (LakeE(p.x, p.y) < 1.3f || Steepness(p.x, p.y) > 30f || p.sqrMagnitude < 9f) continue;
-                        Place(Any(usePlants), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.0f, 2.4f), Range(0, 360));
+                        Stamp(Any(usePlants), new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), Range(1.0f, 2.4f), Range(0, 360));
                         np++;
                     }
                 }
@@ -1004,13 +1371,567 @@ namespace BeyondTheFrame.EditorTools
                     {
                         if (ng >= groundCount) break;
                         if (LakeE(p.x, p.y) < 1.3f || Steepness(p.x, p.y) > 30f || p.sqrMagnitude < 4f) continue;
-                        Place(Any(useGrass), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.03f, p.y), Range(0.5f, 1.1f), Range(0, 360));
+                        Stamp(Any(useGrass), new Vector3(p.x, Ground(p.x, p.y) - 0.03f, p.y), Range(0.5f, 1.1f), Range(0, 360), 0f, false);
                         ng++;
                     }
                 }
 
             if (useTrees.Count == 0) log.Add("No tree models selected (looked for: " + string.Join(", ", TreeKeys) + ").");
             log.Add($"Vegetation: {nt} trees in {groves.Count} groves, {np} ferns/plants, {ng} grass tufts.");
+        }
+
+        // ───────────────────────── water: falls, rivers, pools ─────────────────────────
+        readonly List<(Vector3 pos, float minD, float maxD, float vol, float pitch, string name)> waterSounds =
+            new List<(Vector3, float, float, float, float, string)>();
+        Texture2D waterNormal, softDot, streaks;
+        Material mistMat;
+
+        Texture2D MakeTexture(string name, int size, Func<float, float, Color> f, bool normalMap)
+        {
+            Folder(Gen + "/Textures");
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
+            var px = new Color[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++) px[y * size + x] = f(x / (float)size, y / (float)size);
+            tex.SetPixels(px);
+            tex.Apply();
+            string path = $"{Gen}/Textures/{name}.png";
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            if (AssetImporter.GetAtPath(path) is TextureImporter ti)
+            {
+                ti.textureType = normalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
+                ti.alphaIsTransparency = !normalMap;
+                ti.wrapMode = TextureWrapMode.Repeat;
+                ti.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        // seamless ripples: a sum of waves that all repeat across the tile
+        static readonly Vector4[] Waves =
+        {
+            new Vector4(3, 1, 1f, 0.3f), new Vector4(1, 4, 0.8f, 1.7f), new Vector4(-2, 3, 0.6f, 2.2f), new Vector4(5, -2, 0.4f, 0.9f),
+            new Vector4(7, 5, 0.25f, 4.1f), new Vector4(-9, 4, 0.18f, 3.3f), new Vector4(11, -7, 0.12f, 5.0f),
+        };
+
+        static Color WaterNormalPixel(float u, float v)
+        {
+            float du = 0f, dv = 0f;
+            foreach (var w in Waves)
+            {
+                float c = Mathf.Cos(2f * Mathf.PI * (w.x * u + w.y * v) + w.w) * w.z * 2f * Mathf.PI;
+                du += c * w.x; dv += c * w.y;
+            }
+            var n = new Vector3(-0.022f * du, -0.022f * dv, 1f).normalized;
+            return new Color(n.x * 0.5f + 0.5f, n.y * 0.5f + 0.5f, n.z * 0.5f + 0.5f, 1f);
+        }
+
+        static Color SoftDotPixel(float u, float v)
+        {
+            float d = Mathf.Clamp01(Vector2.Distance(new Vector2(u, v), new Vector2(0.5f, 0.5f)) * 2f);
+            float a = (1f - d) * (1f - d);
+            return new Color(1f, 1f, 1f, a);
+        }
+
+        static Color StreakPixel(float u, float v)
+        {
+            float s = 0f;
+            foreach (var (k, ph, wgt) in new[] { (5, 0.4f, 0.35f), (11, 2.1f, 0.3f), (19, 4.4f, 0.2f), (37, 1.2f, 0.15f) })
+                s += wgt * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * k * u + ph + 0.8f * Mathf.Sin(2f * Mathf.PI * v + k)));
+            float along = 0.75f + 0.25f * Mathf.Sin(2f * Mathf.PI * (2f * v + 0.3f * Mathf.Sin(2f * Mathf.PI * 3f * u)));
+            float a = Mathf.Clamp01(0.25f + 0.9f * s * along);
+            float edge = Smooth(0f, 0.12f, u) * Smooth(1f, 0.88f, u);   // soft sides
+            return new Color(1f, 1f, 1f, a * edge);
+        }
+
+        static void Transparent(Material m)
+        {
+            m.SetFloat("_Surface", 1f); m.SetFloat("_Blend", 0f);
+            m.SetFloat("_SrcBlend", 5f); m.SetFloat("_DstBlend", 10f);           // SrcAlpha, OneMinusSrcAlpha
+            m.SetFloat("_SrcBlendAlpha", 1f); m.SetFloat("_DstBlendAlpha", 10f);
+            m.SetFloat("_ZWrite", 0f); m.SetFloat("_Cull", 0f);
+            m.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            m.DisableKeyword("_ALPHATEST_ON");
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.renderQueue = (int)RenderQueue.Transparent;
+        }
+
+        Material SaveMat(Material m)
+        {
+            Folder(Gen + "/Materials");
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{Gen}/Materials/{m.name}.mat"));
+            return m;
+        }
+
+        Material WaterMaterial(string name, Color c, Vector2 tiling, float bump)
+        {
+            var m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = name };
+            Transparent(m);
+            m.SetColor("_BaseColor", c);
+            m.SetFloat("_Smoothness", 0.94f); m.SetFloat("_Metallic", 0f);
+            if (waterNormal) { m.SetTexture("_BumpMap", waterNormal); m.SetFloat("_BumpScale", bump); m.EnableKeyword("_NORMALMAP"); }
+            m.SetTextureScale("_BaseMap", tiling);
+            return SaveMat(m);
+        }
+
+        Material SpriteMaterial(string name, Texture2D tex, Color c)
+        {
+            var m = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit")) { name = name };
+            Transparent(m);
+            m.SetTexture("_BaseMap", tex);
+            m.SetColor("_BaseColor", c);
+            return SaveMat(m);
+        }
+
+        GameObject MeshObject(string name, Transform parent, Vector3[] verts, Vector2[] uv, int[] tris, Vector3 normal, Material mat)
+        {
+            var mesh = new Mesh { name = name, indexFormat = IndexFormat.UInt32 };
+            mesh.vertices = verts; mesh.uv = uv; mesh.triangles = tris;
+            mesh.normals = Enumerable.Repeat(normal, verts.Length).ToArray();
+            mesh.RecalculateTangents();
+            mesh.RecalculateBounds();
+            Folder(Gen + "/Meshes");
+            AssetDatabase.CreateAsset(mesh, AssetDatabase.GenerateUniqueAssetPath($"{Gen}/Meshes/{name}.asset"));
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            return go;
+        }
+
+        /// <summary>A strip between two rails of points (rivers, waterfall sheets). v runs along the strip.</summary>
+        GameObject Strip(string name, Transform parent, List<Vector3> left, List<Vector3> right, List<float> v, Vector3 normal, Material mat)
+        {
+            int n = left.Count;
+            var verts = new Vector3[n * 2]; var uv = new Vector2[n * 2]; var tris = new int[(n - 1) * 6];
+            for (int i = 0; i < n; i++)
+            {
+                verts[2 * i] = left[i]; verts[2 * i + 1] = right[i];
+                uv[2 * i] = new Vector2(0f, v[i]); uv[2 * i + 1] = new Vector2(1f, v[i]);
+            }
+            for (int i = 0; i < n - 1; i++)
+            {
+                int a = 2 * i, t = 6 * i;
+                tris[t] = a; tris[t + 1] = a + 2; tris[t + 2] = a + 1;
+                tris[t + 3] = a + 1; tris[t + 4] = a + 2; tris[t + 5] = a + 3;
+            }
+            return MeshObject(name, parent, verts, uv, tris, normal, mat);
+        }
+
+        /// <summary>A flat disc of water; UVs from world position so ripples keep their size.</summary>
+        GameObject Disc(string name, Transform parent, Vector3 centre, float radius, Material mat)
+        {
+            const int seg = 40;
+            var verts = new Vector3[seg + 1]; var uv = new Vector2[seg + 1]; var tris = new int[seg * 3];
+            verts[0] = centre; uv[0] = new Vector2(centre.x, centre.z) / 14f;
+            for (int i = 0; i < seg; i++)
+            {
+                float a = i * Mathf.PI * 2f / seg;
+                verts[i + 1] = centre + new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * radius;
+                uv[i + 1] = new Vector2(verts[i + 1].x, verts[i + 1].z) / 14f;
+                tris[3 * i] = 0; tris[3 * i + 1] = 1 + (i + 1) % seg; tris[3 * i + 2] = 1 + i;
+            }
+            return MeshObject(name, parent, verts, uv, tris, Vector3.up, mat);
+        }
+
+        static Gradient Fade(float peak)
+        {
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(peak, 0.2f), new GradientAlphaKey(peak, 0.65f), new GradientAlphaKey(0f, 1f) });
+            return g;
+        }
+
+        /// <summary>A looping particle effect (spray, mist, pollen) with sensible defaults.</summary>
+        ParticleSystem Particles(string name, Transform parent, Vector3 pos, Quaternion rot, Material mat,
+                                 Vector2 life, Vector2 speed, Vector2 size, Color colour, float rate, int max,
+                                 float gravity, ParticleSystemShapeType shape, Vector3 boxOrRadius, float coneAngle,
+                                 float grow, float noise)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(pos, rot);
+            var ps = go.AddComponent<ParticleSystem>();
+            var main = ps.main;
+            main.loop = true; main.prewarm = true; main.playOnAwake = true;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(life.x, life.y);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(speed.x, speed.y);
+            main.startSize = new ParticleSystem.MinMaxCurve(size.x, size.y);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(new Color(colour.r, colour.g, colour.b, 1f));
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = max;
+            main.gravityModifier = gravity;
+            var em = ps.emission; em.rateOverTime = rate;
+            var sh = ps.shape;
+            sh.shapeType = shape;
+            if (shape == ParticleSystemShapeType.Box) sh.scale = boxOrRadius;
+            else { sh.radius = boxOrRadius.x; sh.angle = coneAngle; }
+            var col = ps.colorOverLifetime; col.enabled = true; col.color = new ParticleSystem.MinMaxGradient(Fade(colour.a));
+            if (Mathf.Abs(grow - 1f) > 0.01f)
+            {
+                var sol = ps.sizeOverLifetime; sol.enabled = true;
+                sol.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 1f / Mathf.Sqrt(grow), 1f, Mathf.Sqrt(grow)));
+            }
+            if (noise > 0f) { var nz = ps.noise; nz.enabled = true; nz.strength = noise; nz.frequency = 0.15f; }
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.maxParticleSize = 3f;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            return ps;
+        }
+
+        /// <summary>Where the cliff top actually ends along the fall's direction (the noise moves it a few metres).</summary>
+        Vector3 FindLip(Falls f)
+        {
+            var back = f.lip - f.n * 12f;
+            float top = Ground(back.x, back.y);
+            var q = back;
+            for (int i = 0; i < 80; i++)
+            {
+                var next = q + f.n * 0.5f;
+                if (Ground(next.x, next.y) < top - 2.5f) break;
+                q = next;
+            }
+            return new Vector3(q.x, Ground(q.x, q.y) + 0.6f, q.y);
+        }
+
+        void BuildWater(Transform root, GameObject blockout)
+        {
+            var parent = new GameObject("Water").transform; parent.SetParent(root, false);
+            waterNormal = MakeTexture("BTF_WaterNormal", 256, WaterNormalPixel, true);
+            softDot = MakeTexture("BTF_SoftDot", 64, SoftDotPixel, false);
+            streaks = MakeTexture("BTF_FallStreaks", 128, StreakPixel, false);
+
+            var riverMat = WaterMaterial("BTF_River", new Color(0.20f, 0.34f, 0.31f, 0.82f), Vector2.one, 0.7f);
+            var poolMat = WaterMaterial("BTF_Pool", new Color(0.15f, 0.31f, 0.30f, 0.86f), Vector2.one, 0.5f);
+            var fallMat = SpriteMaterial("BTF_FallSheet", streaks, new Color(0.86f, 0.93f, 0.97f, 0.9f));
+            mistMat = SpriteMaterial("BTF_Mist", softDot, Color.white);
+
+            // rivers: the surface sits a little under the lower bank and never runs uphill
+            for (int k = 0; k < Rivers.Length; k++)
+            {
+                var rv = Rivers[k];
+                var left = new List<Vector3>(); var right = new List<Vector3>(); var vs = new List<float>();
+                float prevY = float.MaxValue, half = rv.w * 0.95f;
+                for (float s = 0f; s <= rv.len; s += 3f)
+                {
+                    int i = 0;
+                    while (i < rv.cum.Length - 2 && rv.cum[i + 1] < s) i++;
+                    float seg = Mathf.Max(1e-3f, rv.cum[i + 1] - rv.cum[i]);
+                    var c = Vector2.Lerp(rv.p[i], rv.p[i + 1], (s - rv.cum[i]) / seg);
+                    var dir = (rv.p[i + 1] - rv.p[i]).normalized;
+                    var side = new Vector2(-dir.y, dir.x);
+                    var bl = c + side * rv.w * 1.8f; var br = c - side * rv.w * 1.8f;
+                    float y = Mathf.Min(rv.Level(s / rv.len), Mathf.Min(Ground(bl.x, bl.y), Ground(br.x, br.y)) - 0.25f);
+                    y = Mathf.Min(y, prevY); prevY = y;
+                    left.Add(new Vector3(c.x + side.x * half, y, c.y + side.y * half));
+                    right.Add(new Vector3(c.x - side.x * half, y, c.y - side.y * half));
+                    vs.Add(s / (2f * half));
+                    if (Mathf.Repeat(s, 120f) < 3f && s > 30f)
+                        waterSounds.Add((new Vector3(c.x, y + 1f, c.y), 12f, 140f, 0.35f, 1.12f, $"Water_River{k}"));
+                }
+                var go = Strip($"River_{k}", parent, left, right, vs, Vector3.up, riverMat);
+                go.AddComponent<TextureScroll>().speed = new Vector2(0f, -0.22f);
+            }
+
+            // plunge pools under the falls, and the two flooded sinkholes
+            var poolY = new float[AllFalls.Length];
+            for (int fi = 0; fi < AllFalls.Length; fi++)
+            {
+                var f = AllFalls[fi];
+                // just under the lowest ground around the rim, so the water's edge never floats in the air
+                float y = f.level;
+                for (int i = 0; i < 24; i++)
+                {
+                    float a = i * Mathf.PI / 12f;
+                    y = Mathf.Min(y, Ground(f.pool.x + Mathf.Cos(a) * (f.poolR + 5f), f.pool.y + Mathf.Sin(a) * (f.poolR + 5f)) - 0.2f);
+                }
+                poolY[fi] = y;
+                Disc("Plunge_Pool", parent, new Vector3(f.pool.x, y, f.pool.y), f.poolR + 5f, poolMat).AddComponent<TextureScroll>().speed = new Vector2(0.03f, 0.05f);
+            }
+            for (int i = 0; i < Pits.Length; i++)
+                if (PitHasWater(i))
+                    Disc("Sinkhole_Water", parent, new Vector3(Pits[i].x, Ground(Pits[i].x, Pits[i].y) + 4f, Pits[i].y), Pits[i].z * 0.85f, poolMat);
+
+            // the falls: two sheets of falling water, spray, rising mist, splash foam, and their roar
+            for (int k = 0; k < AllFalls.Length; k++)
+            {
+                var f = AllFalls[k];
+                var lip = FindLip(f);
+                var n3 = new Vector3(f.n.x, 0f, f.n.y); var a3 = new Vector3(f.along.x, 0f, f.along.y);
+                float drop = Mathf.Max(5f, lip.y - poolY[k]), T = Mathf.Sqrt(2f * drop / 9.81f);
+                var fall = new GameObject($"Waterfall_{k}").transform; fall.SetParent(parent, false);
+                for (int layer = 0; layer < 2; layer++)
+                {
+                    var left = new List<Vector3>(); var right = new List<Vector3>(); var vs = new List<float>();
+                    float arc = 0f; Vector3 prev = lip;
+                    const int rows = 32;
+                    for (int i = 0; i < rows; i++)
+                    {
+                        float tt = T * i / (rows - 1), frac = i / (rows - 1f);
+                        var c = lip + n3 * (7f * tt + layer * 0.9f) + Vector3.down * Mathf.Min(drop, 4.905f * tt * tt);
+                        float w = f.width * (layer == 0 ? 1f : 0.75f) * (0.85f + 0.5f * frac);
+                        arc += Vector3.Distance(prev, c); prev = c;
+                        left.Add(c - a3 * w * 0.5f); right.Add(c + a3 * w * 0.5f);
+                        vs.Add(arc / (f.width * 1.6f));
+                    }
+                    var sheet = Strip(layer == 0 ? "Sheet" : "Sheet_Front", fall, left, right, vs, n3, fallMat);
+                    sheet.AddComponent<TextureScroll>().speed = new Vector2(layer * 0.37f, layer == 0 ? -0.9f : -1.35f);
+                }
+                var poolPos = new Vector3(f.pool.x, poolY[k], f.pool.y);
+                Particles("Spray", fall, lip, Quaternion.LookRotation(n3), mistMat, new Vector2(T * 0.8f, T), new Vector2(6f, 8f),
+                          new Vector2(1.5f, 4f), new Color(1f, 1f, 1f, 0.28f), 30f + f.width * 3f, 700, 1f,
+                          ParticleSystemShapeType.Box, new Vector3(f.width, 0.5f, 0.5f), 0f, 1.6f, 0f);
+                Particles("Mist", fall, poolPos, Quaternion.Euler(-90f, 0f, 0f), mistMat, new Vector2(5f, 9f), new Vector2(2f, 5f),
+                          new Vector2(10f, 22f), new Color(0.95f, 0.97f, 1f, 0.2f), 8f + f.width, 220, -0.03f,
+                          ParticleSystemShapeType.Cone, new Vector3(f.poolR * 0.5f, 0f, 0f), 60f, 2.2f, 0.6f);
+                Particles("Splash", fall, poolPos, Quaternion.Euler(-90f, 0f, 0f), mistMat, new Vector2(1.5f, 3f), new Vector2(2f, 5f),
+                          new Vector2(2f, 5f), new Color(1f, 1f, 1f, 0.45f), 25f, 200, 0.4f,
+                          ParticleSystemShapeType.Cone, new Vector3(f.width * 0.4f, 0f, 0f), 70f, 1.5f, 0f);
+                waterSounds.Add((poolPos + Vector3.up * 4f, 45f, 700f + drop * 3f, 0.9f, 1f + 0.05f * (k - 1), $"Water_Falls{k}"));
+            }
+
+            // the lake: real water instead of the blockout's flat colour
+            var lake = blockout ? blockout.transform.Find("Lake") : null;
+            var lr = lake ? lake.GetComponent<Renderer>() : null;
+            if (lr)
+            {
+                Undo.RecordObject(lr, "Lake water");
+                lr.sharedMaterial = WaterMaterial("BTF_Lake", new Color(0.16f, 0.29f, 0.30f, 0.9f), new Vector2(18f, 12f), 0.45f);
+                if (!lake.GetComponent<TextureScroll>()) lake.gameObject.AddComponent<TextureScroll>().speed = new Vector2(0.004f, 0.006f);
+            }
+            log.Add($"Water: {AllFalls.Length} waterfalls (spray, mist, splash), {Rivers.Length} rivers to the lake, {AllFalls.Length} plunge pools, " +
+                    $"{Enumerable.Range(0, Pits.Length).Count(PitHasWater)} flooded sinkholes{(lr ? ", lake surface" : "")}.");
+        }
+
+        // ───────────────────────── jungle and tall grass ─────────────────────────
+        // tall-grass fields: x, z, radius ("don't go into the long grass")
+        static readonly Vector3[] GrassFields =
+        {
+            new Vector3(175f, 265f, 48f), new Vector3(-235f, 215f, 40f), new Vector3(70f, -55f, 28f),
+            new Vector3(-90f, -70f, 22f), new Vector3(380f, 560f, 45f), new Vector3(-60f, 470f, 35f),
+        };
+
+        static bool InField(Vector2 p, float pad) => GrassFields.Any(g => Vector2.Distance(p, new Vector2(g.x, g.y)) < g.z + pad);
+
+        /// <summary>Would a tall tree here block the composed views (the Director's frame, VP1's view of the spire, the falls)?</summary>
+        static bool BlocksView(Vector2 p)
+        {
+            float d = p.magnitude;
+            if (p.y > -3f && ViewAngle(p.x, p.y) < 50f && d < 300f) return true;
+            if (p.y > 0f && ViewAngle(p.x, p.y) < 8f && p.y < 480f) return true;
+            foreach (var f in AllFalls)
+                if (d > 150f && SegDist(p, Vector2.zero, f.lip, out _) < 30f) return true;
+            var toSpire = SpireXZ - VP1XZ; var toP = p - VP1XZ;
+            if (toP.magnitude < 28f) return true;
+            if (toP.magnitude < 260f && Vector2.Angle(toSpire, toP) < 20f) return true;
+            return false;
+        }
+
+        void BuildJungle(Transform root)
+        {
+            var parent = new GameObject("Jungle").transform; parent.SetParent(root, false);
+            var useTrees = Use(trees);
+            var usePlants = Use(plants);
+            var useGrass = Use(grass);
+            var broad = useTrees.Where(t => !HasAny(t.name.ToLowerInvariant(), new[] { "pine", "fir", "spruce", "conifer" })).ToList();
+            if (broad.Count == 0) broad = useTrees;
+            int nt = 0, nu = 0, ng = 0;
+
+            if (broad.Count > 0 && jungleCount > 0)
+            {
+                var grid = new Dictionary<(int, int), List<Vector2>>();
+                bool Free(Vector2 p, float gap)
+                {
+                    int cx = Mathf.FloorToInt(p.x / 16f), cz = Mathf.FloorToInt(p.y / 16f);
+                    for (int i = -1; i <= 1; i++)
+                        for (int j = -1; j <= 1; j++)
+                            if (grid.TryGetValue((cx + i, cz + j), out var l) && l.Any(q => (q - p).sqrMagnitude < gap * gap)) return false;
+                    return true;
+                }
+                void Tree(Vector2 p, float h, float gap)
+                {
+                    if (!Free(p, gap) || !OpenGround(p.x, p.y, 75f) || InField(p, 3f) || BlocksView(p) || Ground(p.x, p.y) > 150f) return;
+                    int cx = Mathf.FloorToInt(p.x / 16f), cz = Mathf.FloorToInt(p.y / 16f);
+                    if (!grid.TryGetValue((cx, cz), out var l)) grid[(cx, cz)] = l = new List<Vector2>();
+                    l.Add(p);
+                    Place(Any(broad), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.5f, p.y), h, Range(0, 360), h * Range(0.38f, 0.55f));
+                    nt++;
+                    // giant ferns around the trunk
+                    if (usePlants.Count > 0)
+                        for (int u = rng.Next(2, 5); u > 0; u--)
+                        {
+                            float a = Range(0f, Mathf.PI * 2f), r = Range(3f, 9f);
+                            float x = p.x + Mathf.Cos(a) * r, z = p.y + Mathf.Sin(a) * r;
+                            if (InWater(x, z, 0f) || Steepness(x, z) > 32f) continue;
+                            Stamp(Any(usePlants), new Vector3(x, Ground(x, z) - 0.05f, z), Range(2.5f, 6f), Range(0, 360));
+                            nu++;
+                        }
+                }
+                float H(float lo, float hi) => rng.Next(4) == 0 ? Range(12f, 20f) : Range(lo, hi);   // a quarter are understory trees
+
+                int budget(float share) => Mathf.RoundToInt(jungleCount * share);
+                // 1. around the overlook: beside and behind you, towering (the tallest are the closest)
+                for (int i = 0, want = budget(0.3f), start = nt; i < want * 30 && nt - start < want; i++)
+                {
+                    float a = Range(55f, 180f) * (rng.Next(2) == 0 ? -1f : 1f) * Mathf.Deg2Rad;
+                    float d = 9f + 160f * Mathf.Pow((float)rng.NextDouble(), 1.3f);
+                    Tree(new Vector2(Mathf.Sin(a) * d, Mathf.Cos(a) * d), Mathf.Lerp(58f, 36f, d / 170f) * Range(0.9f, 1.1f), 9f + d * 0.03f);
+                }
+                // 2-3. jungles on the west and east sides of the valley
+                foreach (var (c, r, share) in new[] { (new Vector2(-330f, 330f), 170f, 0.25f), (new Vector2(360f, 470f), 150f, 0.2f) })
+                    for (int i = 0, want = budget(share), start = nt; i < want * 30 && nt - start < want; i++)
+                    {
+                        float a = Range(0f, Mathf.PI * 2f), d = r * Mathf.Sqrt((float)rng.NextDouble());
+                        Tree(c + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d, H(30f, 52f), 11f);
+                    }
+                // 4. gallery forest along the rivers
+                for (int i = 0, want = budget(0.15f), start = nt; i < want * 30 && nt - start < want; i++)
+                {
+                    var rv = Rivers[rng.Next(Rivers.Length)];
+                    int s = rng.Next(rv.p.Length - 1);
+                    var dir = (rv.p[s + 1] - rv.p[s]).normalized;
+                    var side = new Vector2(-dir.y, dir.x) * (rng.Next(2) == 0 ? -1f : 1f);
+                    Tree(rv.p[s] + side * (rv.w * 1.7f + Range(3f, 20f)), H(26f, 45f), 9f);
+                }
+                // 5. lush ground around the plunge pools
+                for (int i = 0, want = budget(0.1f), start = nt; i < want * 30 && nt - start < want; i++)
+                {
+                    var f = AllFalls[rng.Next(AllFalls.Length)];
+                    float a = Range(0f, Mathf.PI * 2f), d = Range(f.poolR + 8f, 70f);
+                    Tree(f.pool + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d, H(28f, 46f), 9f);
+                }
+            }
+            else if (jungleCount > 0) log.Add("Jungle skipped: no tree models selected.");
+
+            // tall grass, head-high, in fields (a jittered grid, so it stays dense without piling up)
+            var tall = useGrass.Count > 0 ? useGrass : usePlants;
+            if (tall.Count > 0 && tallGrassCount > 0)
+            {
+                float area = GrassFields.Sum(g => Mathf.PI * g.z * g.z);
+                float sp = Mathf.Sqrt(area / tallGrassCount);
+                foreach (var g in GrassFields)
+                    for (float gx = -g.z; gx <= g.z; gx += sp)
+                        for (float gz = -g.z; gz <= g.z; gz += sp)
+                        {
+                            var p = new Vector2(g.x + gx + Range(-0.45f, 0.45f) * sp, g.y + gz + Range(-0.45f, 0.45f) * sp);
+                            float d = Vector2.Distance(p, new Vector2(g.x, g.y));
+                            float edge = g.z * (0.8f + 0.35f * Mathf.PerlinNoise(p.x * 0.05f, p.y * 0.05f));
+                            if (d > edge || !OpenGround(p.x, p.y, 60f)) continue;
+                            if (Vector2.Distance(p, VP1XZ) < 10f) continue;
+                            if (p.y > -3f && ViewAngle(p.x, p.y) < 40f && p.magnitude < 40f) continue;
+                            float h = Range(1.6f, 3.0f) * Mathf.Lerp(1f, 0.6f, Smooth(edge * 0.6f, edge, d));   // shorter at the field's edge
+                            Stamp(Any(tall), new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), h, Range(0, 360), h * Range(0.45f, 0.75f), false);
+                            ng++;
+                        }
+                if (useGrass.Count == 0) log.Add("Tall grass: no grass models found, used ferns/plants instead.");
+            }
+            log.Add($"Jungle: {nt} towering trees (12-58 m), {nu} giant ferns; tall grass: {ng} tufts in {GrassFields.Length} fields.");
+        }
+
+        // ───────────────────────── pterosaurs, mist, pollen ─────────────────────────
+        Mesh SimpleMesh(string name, Vector3[] v, int[] t)
+        {
+            var m = new Mesh { name = name };
+            m.vertices = v; m.triangles = t;
+            m.RecalculateNormals(); m.RecalculateBounds();
+            Folder(Gen + "/Meshes");
+            AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath($"{Gen}/Meshes/{name}.asset"));
+            return m;
+        }
+
+        void BuildSkyLife(Transform root)
+        {
+            var parent = new GameObject("Sky_Life").transform; parent.SetParent(root, false);
+            if (!mistMat) mistMat = SpriteMaterial("BTF_Mist", softDot ? softDot : MakeTexture("BTF_SoftDot", 64, SoftDotPixel, false), Color.white);
+
+            // pterosaurs circling: a downloaded model if there is one, else a simple silhouette with flapping wings
+            int made = 0;
+            if (pteroCount > 0)
+            {
+                Mesh body = null, wingL = null, wingR = null;
+                Material skin = null;
+                if (flyers.Count == 0)
+                {
+                    body = SimpleMesh("Ptero_Body", new[] {
+                            new Vector3(0f, 0f, 2.1f), new Vector3(-0.22f, 0f, 0.2f), new Vector3(0.22f, 0f, 0.2f), new Vector3(0f, 0f, -1.5f),
+                            new Vector3(0f, 0.22f, 0.3f), new Vector3(0f, -0.15f, 0.3f), new Vector3(0f, 0.55f, 1.3f), new Vector3(0f, 0.05f, 1.6f) },
+                        new[] { 0, 4, 1, 0, 2, 4, 1, 4, 3, 2, 3, 4, 0, 1, 5, 0, 5, 2, 1, 3, 5, 2, 5, 3, 0, 6, 7 });
+                    wingL = SimpleMesh("Ptero_WingL", new[] { new Vector3(0f, 0f, 0.5f), new Vector3(-1.4f, 0.05f, 0.55f), new Vector3(-3.6f, 0.1f, -0.1f), new Vector3(-1.2f, 0f, -0.6f), new Vector3(0f, 0f, -0.7f) },
+                        new[] { 0, 1, 4, 1, 3, 4, 1, 2, 3 });
+                    wingR = SimpleMesh("Ptero_WingR", new[] { new Vector3(0f, 0f, 0.5f), new Vector3(1.4f, 0.05f, 0.55f), new Vector3(3.6f, 0.1f, -0.1f), new Vector3(1.2f, 0f, -0.6f), new Vector3(0f, 0f, -0.7f) },
+                        new[] { 0, 4, 1, 1, 4, 3, 1, 3, 2 });
+                    skin = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = "BTF_Pterosaur" };
+                    skin.SetColor("_BaseColor", new Color(0.2f, 0.16f, 0.13f)); skin.SetFloat("_Smoothness", 0.15f); skin.SetFloat("_Cull", 0f);
+                    SaveMat(skin);
+                }
+                var ctrls = new Dictionary<GameObject, RuntimeAnimatorController>();
+                float spireY = float.IsNaN(spireTop) ? 80f : spireTop;
+                var flocks = new (Vector3 c, Vector2 r)[]
+                {
+                    (new Vector3(SpireXZ.x, spireY + 30f, SpireXZ.y), new Vector2(60f, 110f)),
+                    (new Vector3(AllFalls[0].pool.x, AllFalls[0].top + 35f, AllFalls[0].pool.y), new Vector2(50f, 90f)),
+                    (new Vector3(LakeCentre.x, Floor + 70f, LakeCentre.y), new Vector2(110f, 160f)),
+                    (new Vector3(-380f, 230f, 720f), new Vector2(140f, 200f)),
+                    (new Vector3(420f, 210f, 650f), new Vector2(120f, 190f)),
+                };
+                for (int i = 0; i < pteroCount; i++)
+                {
+                    var (c, rr) = flocks[i % flocks.Length];
+                    var holder = new GameObject("Pterosaur").transform;
+                    holder.SetParent(parent, false);
+                    holder.position = c;
+                    var cf = holder.gameObject.AddComponent<CircleFlight>();
+                    cf.centre = c + new Vector3(Range(-15f, 15f), Range(-10f, 10f), Range(-15f, 15f));
+                    cf.radius = Range(rr.x, rr.y); cf.speed = Range(9f, 14f); cf.phase = Range(0f, 6.3f);
+                    cf.clockwise = (i / flocks.Length) % 2 == 1; cf.bob = Range(4f, 10f); cf.flapsPerSecond = Range(1.0f, 1.5f);
+                    if (flyers.Count > 0)
+                    {
+                        var model = Dino(Any(flyers), holder, Range(2.2f, 3f), ctrls);
+                        model.transform.localRotation = Quaternion.Euler(0f, dinoYawOffset, 0f);
+                    }
+                    else
+                    {
+                        float s = Range(0.9f, 1.4f);
+                        var bodyGo = new GameObject("Body");
+                        bodyGo.transform.SetParent(holder, false);
+                        bodyGo.transform.localScale = Vector3.one * s;
+                        bodyGo.AddComponent<MeshFilter>().sharedMesh = body;
+                        bodyGo.AddComponent<MeshRenderer>().sharedMaterial = skin;
+                        foreach (var (nm, mesh, x) in new[] { ("Wing_L", wingL, -0.2f), ("Wing_R", wingR, 0.2f) })
+                        {
+                            var w = new GameObject(nm);
+                            w.transform.SetParent(bodyGo.transform, false);
+                            w.transform.localPosition = new Vector3(x, 0.05f, 0.2f);
+                            w.AddComponent<MeshFilter>().sharedMesh = mesh;
+                            w.AddComponent<MeshRenderer>().sharedMaterial = skin;
+                            if (nm == "Wing_L") cf.leftWing = w.transform; else cf.rightWing = w.transform;
+                        }
+                    }
+                    made++;
+                }
+            }
+
+            // low mist over the lake and the jungles, and pollen drifting around the overlook
+            Particles("Mist_Lake", parent, new Vector3(LakeCentre.x, Floor + 7f, LakeCentre.y), Quaternion.identity, mistMat,
+                      new Vector2(40f, 60f), new Vector2(0.3f, 1f), new Vector2(50f, 100f), new Color(0.92f, 0.95f, 0.96f, 0.07f), 1.2f, 70, 0f,
+                      ParticleSystemShapeType.Box, new Vector3(260f, 6f, 180f), 0f, 1.4f, 0f);
+            foreach (var (c, box) in new[] { (new Vector3(-330f, Floor + 18f, 330f), new Vector3(300f, 10f, 260f)),
+                                             (new Vector3(360f, Floor + 18f, 470f), new Vector3(260f, 10f, 240f)),
+                                             (new Vector3(0f, Floor + 30f, 680f), new Vector3(700f, 20f, 180f)) })
+                Particles("Mist_Valley", parent, c, Quaternion.identity, mistMat, new Vector2(40f, 60f), new Vector2(0.3f, 1f),
+                          new Vector2(60f, 120f), new Color(0.9f, 0.94f, 0.95f, 0.05f), 0.8f, 50, 0f,
+                          ParticleSystemShapeType.Box, box, 0f, 1.4f, 0f);
+            Particles("Pollen", parent, new Vector3(0f, 2f, -5f), Quaternion.identity, mistMat, new Vector2(8f, 14f), new Vector2(0.05f, 0.2f),
+                      new Vector2(0.04f, 0.09f), new Color(1f, 0.96f, 0.85f, 0.8f), 25f, 300, -0.002f,
+                      ParticleSystemShapeType.Box, new Vector3(40f, 8f, 40f), 0f, 1f, 0.3f);
+            log.Add($"Sky life: {made} pterosaurs circling ({(flyers.Count > 0 ? "your model" : "built-in silhouettes")}), mist over the lake and jungles, pollen.");
         }
 
         // ── dinosaurs ──
@@ -1026,7 +1947,7 @@ namespace BeyondTheFrame.EditorTools
                 foreach (var c in clips)
                 {
                     string n = c.name.ToLowerInvariant();
-                    bool loop = n.Contains("walk") || n.Contains("idle") || n.Contains("run");
+                    bool loop = n.Contains("walk") || n.Contains("idle") || n.Contains("run") || n.Contains("fly");
                     if (c.loopTime != loop) { c.loopTime = loop; dirty = true; }
                 }
                 if (dirty) { mi.clipAnimations = clips; mi.SaveAndReimport(); }
@@ -1034,7 +1955,7 @@ namespace BeyondTheFrame.EditorTools
 
             var all = AssetDatabase.LoadAllAssetsAtPath(path).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview__")).ToList();
             if (all.Count == 0) { log.Add($"{model.name}: no animation clips."); return null; }
-            var walk = all.FirstOrDefault(c => c.name.ToLowerInvariant().Contains("walk")) ?? all[0];
+            var walk = all.FirstOrDefault(c => c.name.ToLowerInvariant().Contains("walk")) ?? all.FirstOrDefault(c => c.name.ToLowerInvariant().Contains("fly")) ?? all[0];
             var idle = all.FirstOrDefault(c => c.name.ToLowerInvariant().Contains("idle")) ?? walk;
 
             string cp = $"{Gen}/Anim/{model.name}.controller";
@@ -1137,7 +2058,7 @@ namespace BeyondTheFrame.EditorTools
 
             // a few grazers by the lake, visible from the start
             var grazers = new GameObject("Grazing_Dinos").transform; grazers.SetParent(root, false);
-            var spots = new[] { new Vector2(-118f, 214f), new Vector2(-70f, 318f), new Vector2(42f, 198f) };
+            var spots = new[] { new Vector2(-118f, 214f), new Vector2(-55f, 335f), new Vector2(42f, 198f) };
             for (int i = 0; i < spots.Length; i++)
             {
                 var spot = new GameObject("Grazer_" + i).transform;
@@ -1168,6 +2089,14 @@ namespace BeyondTheFrame.EditorTools
                 {
                     float a = Range(0f, Mathf.PI * 2f);
                     c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(380f, 540f);
+                }
+                else if (gi % 4 == 1)
+                {
+                    // drinking at a river bank
+                    var rv = Rivers[rng.Next(Rivers.Length)];
+                    int s = rng.Next(rv.p.Length - 1);
+                    var dir = (rv.p[s + 1] - rv.p[s]).normalized;
+                    c = rv.p[s] + new Vector2(-dir.y, dir.x) * (rng.Next(2) == 0 ? -1f : 1f) * (rv.w * 2.2f + Range(6f, 14f));
                 }
                 else c = new Vector2(Range(-430f, 430f), Range(130f, 680f));
                 if (!OpenGround(c.x, c.y, 90f) || Ground(c.x, c.y) > 110f) continue;
@@ -1336,7 +2265,19 @@ namespace BeyondTheFrame.EditorTools
                 world.Add(Make("Wind_Right", wind, new Vector3(60f, 14f, 35f), 30f, 400f, 0.45f));
             }
             if (water) world.Add(Make("Water_Lake", water, new Vector3(LakeCentre.x, Floor + 1f, LakeCentre.y), 160f, 1200f, 0.6f));
-            if (jungle) world.Add(Make("Jungle_Valley", jungle, new Vector3(70f, Floor + 5f, 230f), 150f, 1200f, 0.4f));
+            if (jungle)
+            {
+                world.Add(Make("Jungle_Valley", jungle, new Vector3(70f, Floor + 5f, 230f), 150f, 1200f, 0.4f));
+                var jb = Make("Jungle_Behind", jungle, new Vector3(0f, 6f, -70f), 30f, 400f, 0.35f); jb.pitch = 0.97f; world.Add(jb);
+                var jw = Make("Jungle_West", jungle, new Vector3(-330f, Floor + 12f, 330f), 100f, 900f, 0.35f); jw.pitch = 1.03f; world.Add(jw);
+            }
+            if (water)
+                foreach (var w in waterSounds)
+                {
+                    var src = Make(w.name, water, w.pos, w.minD, w.maxD, w.vol);
+                    src.pitch = w.pitch;
+                    world.Add(src);
+                }
 
             // something small moving through the ferns beside you (short random sections, pitched down)
             if (rustle)

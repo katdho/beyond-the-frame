@@ -60,8 +60,8 @@ namespace BeyondTheFrame
         [TextArea] public string endMessage = "The movie doesn't end at the frame.";
 
         [Header("Events")]
-        public UnityEvent<ExperienceState> onStateChanged;
-        public UnityEvent onSessionStarted;
+        public UnityEvent<ExperienceState> onStateChanged = new UnityEvent<ExperienceState>();
+        public UnityEvent onSessionStarted = new UnityEvent();
 
         public ExperienceState State { get; private set; } = ExperienceState.Idle;
         public bool IsTransitioning => busy;

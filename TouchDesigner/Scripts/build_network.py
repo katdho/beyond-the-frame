@@ -260,4 +260,4 @@ def build(source='placeholder'):
     return root
 
 
-build()
+build('movie')

@@ -6,115 +6,122 @@
 <title>Beyond the Frame Pass</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Antonio:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE occasion, hushed: a premiere ticket handed over in a dark lobby
-   IDEA the Gift Pass itself (black and ivory, cinematic frame motif, from the campaign plan)
-   PICTURE the pass, live: a 2.39:1 window onto the valley, holder, session, code
-   COLOUR near-black ground, ivory ink, one seat-red accent for the action and the stamp
-   TYPE Antonio (condensed marquee lettering) + Inter
-   LAYOUT laptop: pass left (sticky), form right; phone: title, pass, form, then the facts */
-:root{color-scheme:dark;--bg:#0a0a0b;--panel:#141416;--ink:#efe8da;--mute:#a59f94;--line:#2b2927;--red:#d7263d;--card:#111113}
+
+:root{color-scheme:dark;--bg:#0a0c08;--panel:#12160f;--ink:#efe6cf;--mute:#a69e86;--line:#2a2f22;--amber:#e8a33d;--gold:#f2c14e;--moss:#5d7a32;--rust:#b5541c;--red:#e30006;--card:#0f130c}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;background:var(--bg);color:var(--ink)}
-body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+body{font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;background:
+  radial-gradient(1200px 600px at 15% -10%,#1d2a12 0,transparent 60%),
+  radial-gradient(900px 500px at 100% 0,#2a1d0c 0,transparent 55%),var(--bg)}
+.hazard{height:10px;background:repeating-linear-gradient(-45deg,var(--amber) 0 14px,#0a0c08 14px 28px)}
 .band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
 .wrap{max-width:1240px;margin:0 auto}
 .top{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:start}
-h1{font:700 clamp(36px,5vw,52px)/1.05 Antonio,Impact,sans-serif;letter-spacing:-.01em;margin:0 0 8px;text-wrap:balance}
+.eyebrow{font:600 13px/1 Oswald,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:var(--amber);margin:0 0 14px}
+h1{font:900 clamp(34px,4.8vw,52px)/1.04 Cinzel,Georgia,serif;letter-spacing:.01em;margin:0 0 10px;text-wrap:balance;text-transform:uppercase;
+  background:linear-gradient(180deg,var(--gold) 0,var(--amber) 55%,#b9741f 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 0 #000)}
 .lede{color:var(--mute);margin:0 0 22px}
 .lede b{color:var(--ink);font-weight:600;white-space:nowrap}
 .stick{position:sticky;top:24px}
 /* the pass */
-.pass{position:relative;background:var(--card);border:1px solid #3a3733;border-radius:14px;padding:clamp(14px,2.4vw,22px);box-shadow:0 24px 60px -30px #000}
-.pass::before,.pass::after{content:"";position:absolute;top:58%;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid #3a3733}
+.pass{position:relative;background:linear-gradient(180deg,#141a0f,var(--card));border:1px solid #3b4129;border-radius:6px;padding:clamp(14px,2.4vw,22px);box-shadow:0 24px 60px -30px #000,inset 0 0 0 1px #00000060}
+.pass::before,.pass::after{content:"";position:absolute;top:58%;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid #3b4129}
 .pass::before{left:-12px;clip-path:inset(0 0 0 50%)}.pass::after{right:-12px;clip-path:inset(0 50% 0 0)}
-.win{position:relative;aspect-ratio:2.39/1;border:1px solid var(--ink);overflow:hidden}
+.win{position:relative;aspect-ratio:2.39/1;border:1px solid var(--amber);overflow:hidden}
 .win svg,.win img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
-.win i{position:absolute;width:14px;height:14px;border-color:var(--ink);border-style:solid}
-.win i:nth-of-type(1){top:6px;left:6px;border-width:1px 0 0 1px}.win i:nth-of-type(2){top:6px;right:6px;border-width:1px 1px 0 0}
-.win i:nth-of-type(3){bottom:6px;left:6px;border-width:0 0 1px 1px}.win i:nth-of-type(4){bottom:6px;right:6px;border-width:0 1px 1px 0}
+.win i{position:absolute;width:14px;height:14px;border-color:var(--gold);border-style:solid}
+.win i:nth-of-type(1){top:6px;left:6px;border-width:2px 0 0 2px}.win i:nth-of-type(2){top:6px;right:6px;border-width:2px 2px 0 0}
+.win i:nth-of-type(3){bottom:6px;left:6px;border-width:0 0 2px 2px}.win i:nth-of-type(4){bottom:6px;right:6px;border-width:0 2px 2px 0}
 .ph{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:16px 0 2px;flex-wrap:wrap}
-.kind{font:700 clamp(30px,4vw,40px)/1 Antonio,Impact,sans-serif}
-.stamp{font:600 13px/1 Inter,sans-serif;color:var(--red);border:1.5px solid var(--red);border-radius:4px;padding:5px 8px;transform:rotate(-4deg)}
+.kind{font:900 clamp(26px,3.6vw,36px)/1 Cinzel,Georgia,serif;text-transform:uppercase;color:var(--ink)}
 .who{font-size:19px;margin:6px 0 0}
 .msg{color:var(--mute);font-style:italic;margin:4px 0 0;overflow-wrap:anywhere}
-.perf{border-top:1px dashed #4a4640;margin:18px -4px 14px}
+.perf{border-top:1px dashed #4b5236;margin:18px -4px 14px}
 .rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:12px}
-.rows div span{display:block;color:var(--mute);font-size:13px}
+.rows div span{display:block;color:var(--amber);font:600 11px/1.4 Oswald,sans-serif;letter-spacing:.22em;text-transform:uppercase}
 .rows div b{font-weight:600;white-space:nowrap}
-.tag{margin:16px 0 0;font:500 15px/1.3 Antonio,sans-serif;letter-spacing:.01em;color:var(--mute)}
+.tag{margin:16px 0 0;font:700 14px/1.3 Cinzel,serif;letter-spacing:.06em;color:var(--gold);text-transform:uppercase}
 /* form */
 form{display:grid;gap:18px}
-.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px}
-.seg button{min-height:44px;border:0;border-radius:7px;background:none;color:var(--mute);font:600 16px Inter,sans-serif;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--ink);color:#0a0a0b}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:4px}
+.seg button{min-height:44px;border:0;border-radius:2px;background:none;color:var(--mute);font:600 14px Oswald,sans-serif;letter-spacing:.18em;text-transform:uppercase;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--moss);color:var(--ink)}
 label{display:block;font-weight:500;margin-bottom:6px}
 .hint{color:var(--mute);font-size:13px;font-weight:400}
-input[type=text],textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #3d3a36;border-radius:8px;padding:11px 12px}
+input[type=text],textarea{width:100%;font:16px Inter,sans-serif;color:var(--ink);background:var(--panel);border:1px solid #3a4030;border-radius:4px;padding:11px 12px}
 textarea{resize:vertical;min-height:84px}
-input:focus-visible,textarea:focus-visible,button:focus-visible,.chip:focus-within{outline:2px solid var(--red);outline-offset:2px}
+input:focus-visible,textarea:focus-visible,button:focus-visible,.chip:focus-within{outline:2px solid var(--amber);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{position:relative}
 .chip input{position:absolute;opacity:0;inset:0;cursor:pointer}
-.chip span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #3d3a36;border-radius:999px;background:var(--panel);white-space:nowrap}
-.chip input:checked+span{background:var(--ink);color:#0a0a0b;border-color:var(--ink)}
+.chip span{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid #3a4030;border-radius:3px;background:var(--panel);white-space:nowrap}
+.chip input:checked+span{background:var(--moss);color:var(--ink);border-color:#87a650}
 .check{display:flex;gap:10px;align-items:flex-start;font-weight:400}
-.check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--red);flex:none}
-.go{min-height:52px;border:0;border-radius:10px;background:var(--red);color:#fff;font:700 21px Antonio,Impact,sans-serif;letter-spacing:.02em;cursor:pointer}
+.check input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--amber);flex:none}
+.go{width:100%;min-height:54px;border:0;border-radius:3px;background:linear-gradient(180deg,var(--gold),var(--amber));color:#140f05;font:700 18px Oswald,Impact,sans-serif;letter-spacing:.24em;text-transform:uppercase;cursor:pointer;box-shadow:0 0 0 1px #00000080,0 10px 30px -12px #e8a33d90}
 .go:hover{filter:brightness(1.08)}
 .fine{color:var(--mute);font-size:13px;margin:-6px 0 0}
-.err{color:#ff8a96;font-size:14px;margin:6px 0 0;min-height:1em}
-.done{display:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
-.done h2{font:700 30px/1.1 Antonio,sans-serif;margin:0 0 8px}
+.err{color:#f0a35e;font-size:14px;margin:6px 0 0;min-height:1em}
+.done{display:none;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:4px;padding:20px}
+.done h2{font:900 28px/1.1 Cinzel,serif;text-transform:uppercase;color:var(--gold);margin:0 0 8px}
 .done .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
-.btn2{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #4a4640;background:none;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
+.btn2{min-height:44px;padding:0 16px;border-radius:3px;border:1px solid #4b5236;background:none;color:var(--ink);font:600 13px Oswald,sans-serif;letter-spacing:.16em;text-transform:uppercase;cursor:pointer}
 .is-done form{display:none}.is-done .done{display:block}
 /* three perspectives */
 .views{border-top:1px solid var(--line)}
-.views h2{font:700 clamp(28px,3.4vw,36px)/1.1 Antonio,sans-serif;margin:0 0 6px}
+.views h2,.cols h2{font:900 clamp(26px,3.2vw,34px)/1.1 Cinzel,serif;text-transform:uppercase;color:var(--ink);margin:0 0 6px}
 .views .lede{margin:0 0 22px}
 .vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2vw,24px)}
 .vgrid figure{margin:0}
-.vgrid .shot{position:relative;aspect-ratio:16/9;border:1px solid #3a3733;border-radius:10px;overflow:hidden;background:#000}
+.vgrid .shot{position:relative;aspect-ratio:16/9;border:1px solid #3b4129;border-radius:3px;overflow:hidden;background:#000}
+.vgrid .shot::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 60px #000a;pointer-events:none}
 .vgrid img{width:100%;height:100%;object-fit:cover;display:block}
 .vgrid figcaption{margin-top:10px}
-.vgrid figcaption b{display:block;font:700 22px/1.15 Antonio,sans-serif;letter-spacing:.01em}
+.vgrid figcaption b{display:block;font:600 17px/1.2 Oswald,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--amber)}
 .vgrid figcaption span{color:var(--mute);font-size:14px}
 @media(max-width:900px){.vgrid{grid-template-columns:minmax(0,1fr)}}
 /* facts */
-.facts{border-top:1px solid var(--line);background:#0e0e10}
+.facts{border-top:1px solid var(--line);background:#0c0f09}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
-.cols h2{font:700 26px/1.1 Antonio,sans-serif;margin:0 0 10px}
-.cols ul{margin:0;padding-left:18px;color:#d9d2c4}
-.cols li{margin:0 0 8px}
+.cols h2{font-size:22px;margin:0 0 10px;padding-top:12px;border-top:3px solid var(--moss)}
+.cols ul{margin:0;padding-left:18px;color:#d8cfb6}
+.cols li{margin:0 0 8px}.cols li::marker{color:var(--amber)}
 .src{color:var(--mute);font-size:13px;margin:10px 0 0}
-footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
+footer{color:var(--mute);border-top:1px solid var(--line);padding-block:28px!important}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:16px 32px;flex-wrap:wrap}
+.fbrand{font:900 18px/1 Cinzel,Georgia,serif;letter-spacing:.06em;text-transform:uppercase;color:var(--amber)}
+.fmeta{display:flex;flex-wrap:wrap;gap:6px 0;font:500 12px/1.4 Oswald,sans-serif;letter-spacing:.2em;text-transform:uppercase}
+.fmeta span+span::before{content:"";display:inline-block;width:1px;height:.9em;background:#4b5236;margin:0 14px;vertical-align:-.1em}
 @media(max-width:900px){.top{grid-template-columns:minmax(0,1fr)}.stick{position:static}.cols{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.pass{transition:transform .5s cubic-bezier(.2,.8,.2,1)}.is-done .pass{transform:rotate(-1.2deg) translateY(-4px)}}
 </style>
 </head>
 <body>
+<div class="hazard" aria-hidden="true"></div>
 <main>
 <section class="band"><div class="wrap top" id="app">
   <div class="stick">
-    <h1 id="h">Give someone a seat beyond the frame</h1>
-    <p class="lede">Meta VR Glasses · <b>$1,299.99</b> · expected <b>spring 2027</b></p>
+    <p class="eyebrow">Restricted access · Beyond the Frame LA</p>
+    <h1 id="h">Give someone a front-row seat to the world beyond the frame</h1>
+    <p class="lede">Meta VR Glasses · <b>$1,299.99</b> · Expected: <b>Spring 2027</b></p>
     <article class="pass" aria-live="polite">
       <div class="win">
         <img src="images/env_main_frame.jpg" alt="The prototype’s valley through a 2.39:1 frame: three waterfalls, a rock spire and a lake in a jungle">
         <i></i><i></i><i></i><i></i>
       </div>
-      <div class="ph"><span class="kind" id="pKind">Gift pass</span><span class="stamp" id="pStamp">Prototype</span></div>
-      <p class="who" id="pWho">For Maya Chen</p>
-      <p class="msg" id="pMsg">“Your first film, the way the director made it.”</p>
+      <div class="ph"><span class="kind" id="pKind">Gift pass</span></div>
+      <p class="who" id="pWho">To: Josh Horowitz · From: Katia Ho</p>
+      <p class="msg" id="pMsg">“Here are tickets to a dinosaur valley movie beyond the screen. First you will see the director's frame, exactly as it appears in the film. Then the frame opens and you can explore the hidden set behind it from new angles. I hope you enjoy it!”</p>
       <div class="perf"></div>
       <div class="rows">
         <div><span>Session</span><b id="pSession">Sat, Dec 12</b></div>
-        <div><span>Arrives</span><b>Spring 2027, expected</b></div>
+        <div><span>Arrives</span><b>Spring 2027</b></div>
         <div><span>Pass code</span><b id="pCode">On confirm</b></div>
       </div>
-      <p class="tag">The movie doesn’t end at the frame.</p>
+      <p class="tag">The movie doesn’t end at the frame</p>
     </article>
   </div>
 
@@ -124,12 +131,12 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
         <button type="button" id="mMe" aria-pressed="false">For me</button>
         <button type="button" id="mGift" aria-pressed="true">As a gift</button>
       </div>
-      <div><label for="you">Your name</label><input type="text" id="you" autocomplete="name" maxlength="40" value="Jordan Reyes"></div>
-      <div class="giftonly"><label for="them">Their name</label><input type="text" id="them" maxlength="40" value="Maya Chen"></div>
-      <div class="giftonly"><label for="note">A note on the pass <span class="hint" id="count">0/120</span></label>
-        <textarea id="note" maxlength="120">Your first film, the way the director made it.</textarea></div>
+      <div><label for="you">Your name</label><input type="text" id="you" autocomplete="name" maxlength="40" value="Katia Ho"></div>
+      <div class="giftonly"><label for="them">Their name</label><input type="text" id="them" maxlength="40" value="Josh Horowitz"></div>
+      <div class="giftonly"><label for="note">A note on the pass <span class="hint" id="count">0/250</span></label>
+        <textarea id="note" maxlength="250">Here are tickets to the dinosaur valley beyond the screen. First you’ll see the director’s frame, exactly as it appears in the film. Then the frame opens and you can explore the hidden set behind it from new angles. I hope you enjoy it!</textarea></div>
       <div>
-        <label id="sLbl">A seat at Beyond the Frame LA <span class="hint">· Los Angeles, venue to be announced</span></label>
+        <label id="sLbl">A seat at Beyond the Frame LA <span class="hint">· Los Angeles (Venue TBD)</span></label>
         <div class="chips" role="radiogroup" aria-labelledby="sLbl" id="sessions"></div>
       </div>
       <div>
@@ -138,7 +145,6 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
       </div>
       <label class="check"><input type="checkbox" id="upd" checked> <span>Tell me when spring 2027 shipping dates are set</span></label>
       <div><button class="go" type="submit" id="go">Create gift pass</button><p class="err" id="err"></p></div>
-      <p class="fine">Prototype: no payment is taken and nothing you type is stored or sent.</p>
     </form>
 
     <div class="done" id="done" tabindex="-1">
@@ -156,48 +162,51 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
 
 <section class="band views"><div class="wrap">
   <h2>One scene, three perspectives</h2>
-  <p class="lede">What a visit at Beyond the Frame LA looks like: the director’s frame, then the world it sits in.</p>
+  <p class="lede">What a visit at Beyond the Frame LA looks like: the director’s frame, then the world it sits in from various perspectives</p>
   <div class="vgrid">
     <figure><div class="shot"><img src="images/env_main.jpg" alt="From the overlook: three waterfalls, the rock spire and the lake beyond a jungle canopy" loading="lazy"></div>
-      <figcaption><b>01 · The Director’s Frame</b><span>The overlook, exactly as composed. Then the frame opens.</span></figcaption></figure>
+      <figcaption><b>01 · The Director’s Frame</b><span>The overlook, exactly as composed. Then the frame opens</span></figcaption></figure>
     <figure><div class="shot"><img src="images/env_valley.jpg" alt="From the valley floor: the rock spire rising behind the lake, palms on the shore" loading="lazy"></div>
-      <figcaption><b>02 · The Valley Floor</b><span>A filmmaker-chosen viewpoint by the lake, under the spire.</span></figcaption></figure>
+      <figcaption><b>02 · The Valley Floor</b><span>A filmmaker-chosen viewpoint by the lake, under the spire</span></figcaption></figure>
     <figure><div class="shot"><img src="images/env_summit.jpg" alt="From the spire’s summit: the lake and the jungle below, the overlook and mountains beyond" loading="lazy"></div>
-      <figcaption><b>03 · The Summit</b><span>Looking back over the jungle to where you started.</span></figcaption></figure>
+      <figcaption><b>03 · The Summit</b><span>Looking over the jungle to back where you started</span></figcaption></figure>
   </div>
-  <p class="src">Rendered in our Unity prototype. An original world, not footage from any film.</p>
+  <p class="src">Rendered in Unity (an original world, not footage from any film)</p>
 </div></section>
 
 <section class="band facts"><div class="wrap cols">
   <div>
     <h2>What a reservation is</h2>
     <ul>
-      <li>It holds a place in line for a pair when they ship, expected spring 2027.</li>
-      <li>It isn’t a purchase and doesn’t guarantee a delivery date.</li>
-      <li>Payment, deposit, cancellation and delivery terms would come from the authorized sales channel.</li>
-      <li>A gift pass hands that place, and a seat at the LA exhibition, to someone else.</li>
+      <li>It holds a place in line for a pair of Meta VR Glasses when they ship (expected Spring 2027).</li>
+      <li>It isn’t a purchase and doesn’t guarantee a delivery date</li>
+      <li>Payment, deposit, cancellation and delivery terms would come from the authorized sales channel</li>
+      <li>A gift pass hands that place and a seat at the LA exhibition to the gift receiver</li>
     </ul>
   </div>
   <div>
     <h2>What you’d watch</h2>
     <ul>
-      <li>Films as their makers intended: Dolby Vision, Dolby Atmos, IMAX Enhanced.</li>
-      <li>3D films on Disney+, Disney Immersive Cinema by ILM, Lightstorm Vision releases.</li>
-      <li>More than 100 live sports events in the first year, plus Prime Video and YouTube.</li>
+      <li>Films as their makers intended: Dolby Vision, Dolby Atmos, IMAX Enhanced</li>
+      <li>3D films on Disney+, Disney Immersive Cinema by ILM, Lightstorm Vision releases</li>
+      <li>More than 100 live sports events in the first year, plus Prime Video and YouTube</li>
     </ul>
-    <p class="src">Product details and partners as described in the course brief (Connect 2026).</p>
   </div>
   <div>
     <h2>What we keep</h2>
     <ul>
-      <li>Your recap card is made from the projection only, never a photo of you.</li>
-      <li>Filming happens only in the marked Creator Studio, and only if you say yes.</li>
-      <li>This page keeps nothing: close it and your details are gone.</li>
+      <li>Your recap card is made from the projection only, never a photo of you</li>
+      <li>Filming happens only in the marked Creator Studio, and only if you say yes</li>
+      <li>This page keeps nothing: close it and your details are gone</li>
     </ul>
   </div>
 </div></section>
 </main>
-<footer class="band"><div class="wrap">Student concept for CMU 51365 Creative Technology Sprints. Not affiliated with or endorsed by Meta. Sample names and session dates are illustrative.</div></footer>
+<div class="hazard" aria-hidden="true"></div>
+<footer class="band"><div class="wrap foot">
+  <span class="fbrand">Beyond the Frame</span>
+  <span class="fmeta"><span>51365 Creative Technology Sprints</span><span>Project 3</span><span>Katia Ho</span></span>
+</div></footer>
 
 <script>
 {
@@ -222,17 +231,16 @@ function render() {
   const you = clean($('you').value), them = clean($('them').value), note = clean($('note').value);
   document.querySelectorAll('.giftonly').forEach(e => e.style.display = S.gift ? '' : 'none');
   $('mGift').setAttribute('aria-pressed', S.gift); $('mMe').setAttribute('aria-pressed', !S.gift);
-  $('h').textContent = S.gift ? 'Give someone a seat beyond the frame' : 'Reserve a pair, and a seat beyond the frame';
+  $('h').textContent = S.gift ? 'Give someone a front-row seat to the world beyond the frame' : 'Reserve a pair, and a front-row seat to the world beyond the frame';
   $('go').textContent = S.gift ? 'Create gift pass' : 'Reserve my place';
   $('pKind').textContent = S.gift ? 'Gift pass' : 'Reservation';
-  $('pWho').textContent = S.gift ? `For ${them || 'someone special'}${you ? ' · from ' + you : ''}` : (you || 'Your name');
+  $('pWho').textContent = S.gift ? `To: ${them || 'someone special'}${you ? ' · From: ' + you : ''}` : (you || 'Your name');
   $('pMsg').textContent = S.gift && note ? `“${note}”` : '';
   $('pMsg').style.display = S.gift && note ? '' : 'none';
   const s = SESSIONS.find(o => o.id === S.session);
   $('pSession').textContent = S.session === 'none' ? 'Add later' : s.label;
   $('pCode').textContent = S.code || 'On confirm';
-  $('pStamp').textContent = S.code ? 'Issued · prototype' : 'Prototype';
-  $('count').textContent = `${$('note').value.length}/120`;
+  $('count').textContent = `${$('note').value.length}/250`;
 }
 
 function setMode(gift) { S.gift = gift; S.code = null; render(); }

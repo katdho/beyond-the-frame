@@ -129,12 +129,12 @@ def build(source='placeholder'):
     # with notifications. Right half: the same shot in the dark 2.39:1 frame (comp_border, closed).
     # Translate units are fractions of the output (tunit='fraction'); nudge if your build differs.
     xf_frac = dict(tunit='fraction', extend='zero')
-    cmp_bg = mk(constantTOP, 'cmp_bg', 9, 6, colorr=0, colorg=0, colorb=0, alpha=1, **custom)
-    room_src = mk(constantTOP, 'room_src', 9, 7, colorr=0.30, colorg=0.29, colorb=0.27, alpha=1, **custom)
+    cmp_bg = mk(constantTOP, 'cmp_bg', 9, 6, colorr=0.035, colorg=0.045, colorb=0.03, alpha=1, **custom)
+    room_src = mk(constantTOP, 'room_src', 9, 7, colorr=0.25, colorg=0.23, colorb=0.19, alpha=1, **custom)
     room_xf = mk(transformTOP, 'room_xf', 10, 7, sx=0.5, sy=1.0, tx=-0.25, ty=0, **xf_frac)
     wire(room_xf, room_src)
 
-    phone_scale, phone_x = 0.30, -0.25
+    phone_scale, phone_x = 0.38, -0.25
     bezel_src = mk(constantTOP, 'bezel_src', 9, 8, colorr=0.04, colorg=0.04, colorb=0.05, alpha=1, **custom)
     bezel_xf = mk(transformTOP, 'bezel_xf', 10, 8, sx=phone_scale * 1.08, sy=phone_scale * 1.14,
                   tx=phone_x, ty=0, **xf_frac)
@@ -155,13 +155,13 @@ def build(source='placeholder'):
     phone_scr = mk(transformTOP, 'phone_scr', 12, 9, sx=phone_scale, sy=phone_scale, tx=phone_x, ty=0, **xf_frac)
     wire(phone_scr, phone_wash)
 
-    notif_bg_src = mk(constantTOP, 'notif_bg_src', 9, 11, colorr=0.93, colorg=0.93, colorb=0.95, alpha=1, **custom)
+    notif_bg_src = mk(constantTOP, 'notif_bg_src', 9, 11, colorr=0.11, colorg=0.12, colorb=0.10, alpha=1, **custom)
     notif_bg = mk(transformTOP, 'notif_bg', 10, 11, sx=phone_scale * 0.92, sy=phone_scale * 0.2,
                   tx=phone_x, ty=phone_scale * 0.33, **xf_frac)
     wire(notif_bg, notif_bg_src)
     notif_txt = mk(textTOP, 'notif_txt', 9, 12, text='Group chat \u00b7 14 new messages',
                    font='Helvetica', fontsizex=22, alignx='center', aligny='center',
-                   fontcolorr=0.1, fontcolorg=0.1, fontcolorb=0.12, bgalpha=0, **custom)
+                   fontcolorr=0.94, fontcolorg=0.90, fontcolorb=0.81, bgalpha=0, **custom)
     notif_txt_xf = mk(transformTOP, 'notif_txt_xf', 10, 12, tx=phone_x, ty=phone_scale * 0.33, **xf_frac)
     wire(notif_txt_xf, notif_txt)
     notif_comp = mk(compositeTOP, 'notif_comp', 11, 11, operand='over')
@@ -169,22 +169,24 @@ def build(source='placeholder'):
     notif_lvl = mk(levelTOP, 'notif_lvl', 12, 11, opacity=0)
     wire(notif_lvl, notif_comp)
 
-    cine_xf = mk(transformTOP, 'cine_xf', 10, 13, sx=0.5, sy=0.5, tx=0.25, ty=0, **xf_frac)
+    # zoom so the 2.39 frame (0.62 of the width when closed) fills ~92% of the right half
+    cine_xf = mk(transformTOP, 'cine_xf', 10, 13, sx=0.74, sy=0.74, tx=0.25, ty=0, **xf_frac)
     wire(cine_xf, comp_border)
 
     lbl_phone = mk(textTOP, 'lbl_phone', 9, 14, text='ON A PHONE \u00b7 LIGHTS ON',
-                   font='Helvetica', fontsizex=24, alignx='center', aligny='center',
-                   fontcolorr=1, fontcolorg=1, fontcolorb=1, bgalpha=0, **custom)
-    lbl_phone_xf = mk(transformTOP, 'lbl_phone_xf', 10, 14, tx=-0.25, ty=-0.33, **xf_frac)
+                   font='Oswald', fontsizex=24, alignx='center', aligny='center',
+                   fontcolorr=0.91, fontcolorg=0.64, fontcolorb=0.24, bgalpha=0, **custom)
+    lbl_phone_xf = mk(transformTOP, 'lbl_phone_xf', 10, 14, tx=-0.25, ty=-0.36, **xf_frac)
     wire(lbl_phone_xf, lbl_phone)
     lbl_cine = mk(textTOP, 'lbl_cine', 9, 15, text='AS INTENDED \u00b7 PHONES DOWN',
-                  font='Helvetica', fontsizex=24, alignx='center', aligny='center',
-                  fontcolorr=1, fontcolorg=1, fontcolorb=1, bgalpha=0, **custom)
-    lbl_cine_xf = mk(transformTOP, 'lbl_cine_xf', 10, 15, tx=0.25, ty=-0.33, **xf_frac)
+                  font='Oswald', fontsizex=24, alignx='center', aligny='center',
+                  fontcolorr=0.91, fontcolorg=0.64, fontcolorb=0.24, bgalpha=0, **custom)
+    lbl_cine_xf = mk(transformTOP, 'lbl_cine_xf', 10, 15, tx=0.25, ty=-0.36, **xf_frac)
     wire(lbl_cine_xf, lbl_cine)
 
     cmp = mk(compositeTOP, 'cmp', 13, 7, operand='over')
-    wire(cmp, cmp_bg, room_xf, bezel_xf, phone_scr, notif_lvl, cine_xf, lbl_phone_xf, lbl_cine_xf)
+    # cine first: its black surround spills left and is covered by the room half
+    wire(cmp, cmp_bg, cine_xf, room_xf, bezel_xf, phone_scr, notif_lvl, lbl_phone_xf, lbl_cine_xf)
 
     compare_mix = mk(crossTOP, 'compare_mix', 13, 0, cross=0)
     compare_mix.inputConnectors[0].connect(comp_border)
@@ -198,8 +200,8 @@ def build(source='placeholder'):
     # ---- overlays: tagline, state label, QR ------------------------------
     tagline_txt = mk(textTOP, 'tagline_txt', 7, 3,
                      text="The movie doesn\u2019t end at the frame.",
-                     font='Georgia', fontsizex=64, alignx='center', aligny='center',
-                     fontcolorr=1, fontcolorg=1, fontcolorb=1, bgalpha=0, **custom)
+                     font='Cinzel', fontsizex=64, alignx='center', aligny='center',
+                     fontcolorr=0.95, fontcolorg=0.76, fontcolorb=0.31, bgalpha=0, **custom)
     tagline_lvl = mk(levelTOP, 'tagline_lvl', 8, 3, opacity=0)
     wire(tagline_lvl, tagline_txt)
 
@@ -260,4 +262,4 @@ def build(source='placeholder'):
     return root
 
 
-build('movie')
+build()

@@ -322,7 +322,7 @@ namespace BeyondTheFrame
             yield return new WaitForSeconds(holdOnFrameBeforeEnd);
             SetState(ExperienceState.End);
             yield return fader.FadeTo(1f, 1.5f);
-            if (titleCard) yield return titleCard.Show(endMessage, 1.2f);
+            if (titleCard) yield return titleCard.ShowEmphasis(endMessage, 1.2f);
             yield return new WaitForSeconds(endCardDuration);
 
             if (loopAfterEnd) yield return IdleRoutine();

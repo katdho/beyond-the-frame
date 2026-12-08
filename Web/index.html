@@ -30,7 +30,7 @@ h1{font:700 clamp(36px,5vw,52px)/1.05 Antonio,Impact,sans-serif;letter-spacing:-
 .pass::before,.pass::after{content:"";position:absolute;top:58%;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1px solid #3a3733}
 .pass::before{left:-12px;clip-path:inset(0 0 0 50%)}.pass::after{right:-12px;clip-path:inset(0 50% 0 0)}
 .win{position:relative;aspect-ratio:2.39/1;border:1px solid var(--ink);overflow:hidden}
-.win svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.win svg,.win img{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
 .win i{position:absolute;width:14px;height:14px;border-color:var(--ink);border-style:solid}
 .win i:nth-of-type(1){top:6px;left:6px;border-width:1px 0 0 1px}.win i:nth-of-type(2){top:6px;right:6px;border-width:1px 1px 0 0}
 .win i:nth-of-type(3){bottom:6px;left:6px;border-width:0 0 1px 1px}.win i:nth-of-type(4){bottom:6px;right:6px;border-width:0 1px 1px 0}
@@ -70,6 +70,18 @@ input:focus-visible,textarea:focus-visible,button:focus-visible,.chip:focus-with
 .done .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .btn2{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #4a4640;background:none;color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
 .is-done form{display:none}.is-done .done{display:block}
+/* three perspectives */
+.views{border-top:1px solid var(--line)}
+.views h2{font:700 clamp(28px,3.4vw,36px)/1.1 Antonio,sans-serif;margin:0 0 6px}
+.views .lede{margin:0 0 22px}
+.vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2vw,24px)}
+.vgrid figure{margin:0}
+.vgrid .shot{position:relative;aspect-ratio:16/9;border:1px solid #3a3733;border-radius:10px;overflow:hidden;background:#000}
+.vgrid img{width:100%;height:100%;object-fit:cover;display:block}
+.vgrid figcaption{margin-top:10px}
+.vgrid figcaption b{display:block;font:700 22px/1.15 Antonio,sans-serif;letter-spacing:.01em}
+.vgrid figcaption span{color:var(--mute);font-size:14px}
+@media(max-width:900px){.vgrid{grid-template-columns:minmax(0,1fr)}}
 /* facts */
 .facts{border-top:1px solid var(--line);background:#0e0e10}
 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
@@ -90,22 +102,7 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
     <p class="lede">Meta VR Glasses · <b>$1,299.99</b> · expected <b>spring 2027</b></p>
     <article class="pass" aria-live="polite">
       <div class="win">
-        <svg viewBox="0 0 239 100" preserveAspectRatio="xMidYMid slice" aria-label="A prehistoric valley at dusk seen through a widescreen frame" role="img">
-          <defs>
-            <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a2232"/><stop offset=".72" stop-color="#6b4a3f"/><stop offset="1" stop-color="#c98a5c"/></linearGradient>
-            <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9a273"/><stop offset="1" stop-color="#3a3036"/></linearGradient>
-          </defs>
-          <rect width="239" height="100" fill="url(#sky)"/>
-          <circle cx="78" cy="61" r="9" fill="#f3c48e" opacity=".55"/>
-          <path d="M0 62 Q22 40 44 55 T92 50 T140 46 T190 52 T239 44 V100 H0Z" fill="#5a5660"/>
-          <path d="M0 70 Q30 56 58 66 T120 62 T178 66 T239 60 V100 H0Z" fill="#3c3943"/>
-          <path d="M150 74 L153 38 Q156 32 160 33 Q165 34 166 40 L169 74Z" fill="#26242b"/>
-          <path d="M156 34 Q160 30 165 35" stroke="#e7b07d" stroke-width=".8" fill="none" opacity=".8"/>
-          <ellipse cx="104" cy="80" rx="62" ry="6" fill="url(#lake)" opacity=".9"/>
-          <path d="M0 76 Q60 70 120 76 T239 74 V100 H0Z" fill="#1d1c21"/>
-          <path d="M0 100 V58 Q8 50 16 56 L26 64 Q30 72 36 100Z" fill="#0f0e11"/>
-          <path d="M239 100 V66 Q230 60 222 66 L212 78 Q208 88 204 100Z" fill="#0f0e11"/>
-        </svg>
+        <img src="images/env_main_frame.jpg" alt="The prototype’s valley through a 2.39:1 frame: three waterfalls, a rock spire and a lake in a jungle">
         <i></i><i></i><i></i><i></i>
       </div>
       <div class="ph"><span class="kind" id="pKind">Gift pass</span><span class="stamp" id="pStamp">Prototype</span></div>
@@ -155,6 +152,20 @@ footer{color:var(--mute);font-size:13px;border-top:1px solid var(--line)}
       <p class="fine" id="copied" style="margin-top:10px"></p>
     </div>
   </div>
+</div></section>
+
+<section class="band views"><div class="wrap">
+  <h2>One scene, three perspectives</h2>
+  <p class="lede">What a visit at Beyond the Frame LA looks like: the director’s frame, then the world it sits in.</p>
+  <div class="vgrid">
+    <figure><div class="shot"><img src="images/env_main.jpg" alt="From the overlook: three waterfalls, the rock spire and the lake beyond a jungle canopy" loading="lazy"></div>
+      <figcaption><b>01 · The Director’s Frame</b><span>The overlook, exactly as composed. Then the frame opens.</span></figcaption></figure>
+    <figure><div class="shot"><img src="images/env_valley.jpg" alt="From the valley floor: the rock spire rising behind the lake, palms on the shore" loading="lazy"></div>
+      <figcaption><b>02 · The Valley Floor</b><span>A filmmaker-chosen viewpoint by the lake, under the spire.</span></figcaption></figure>
+    <figure><div class="shot"><img src="images/env_summit.jpg" alt="From the spire’s summit: the lake and the jungle below, the overlook and mountains beyond" loading="lazy"></div>
+      <figcaption><b>03 · The Summit</b><span>Looking back over the jungle to where you started.</span></figcaption></figure>
+  </div>
+  <p class="src">Rendered in our Unity prototype. An original world, not footage from any film.</p>
 </div></section>
 
 <section class="band facts"><div class="wrap cols">

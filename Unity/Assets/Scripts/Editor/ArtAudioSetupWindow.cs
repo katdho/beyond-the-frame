@@ -33,7 +33,7 @@ namespace BeyondTheFrame.EditorTools
     {
         // ───────────────────────────── layout of the world (matches the blockout + rig) ─────────────────────────────
         const string Gen = "Assets/BeyondTheFrame/Generated";
-        const string Version = "v18d";
+        const string Version = "v19c";
         const float Floor = -39.6f;                          // valley floor, just above the lake surface (-39.9)
         static readonly Vector3 TerrainOrigin = new Vector3(-1200f, -80f, -1200f);
         static readonly Vector3 TerrainSize = new Vector3(2400f, 520f, 2400f);
@@ -1366,14 +1366,15 @@ namespace BeyondTheFrame.EditorTools
                 int target = Mathf.Max(1, treeCount / 14);
                 for (int i = 0; i < target * 40 && groves.Count < target; i++)
                 {
-                    // most groves on the valley floor, some on the lower slopes, a few behind the overlook
+                    // groves on the valley floor (by the streams and the lake, and in front of the overlook), a few on the lower slopes
                     Vector2 c;
-                    int zone = groves.Count % 5;
-                    if (zone == 4) c = new Vector2(Range(-220f, 220f), Range(-260f, -60f));
-                    else if (zone == 3) { float a = Range(0f, Mathf.PI * 2f); c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(480f, 640f); }
+                    int zone = groves.Count % 6;
+                    if (zone == 5) { float a = Range(0f, Mathf.PI * 2f); c = ValleyCentre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Range(460f, 600f); }
+                    else if (zone >= 3) c = new Vector2(Range(-210f, 210f), Range(40f, 190f));      // between the overlook and the lake
                     else c = new Vector2(Range(-480f, 480f), Range(90f, 740f));
                     float r = Range(32f, 85f);
                     if (!OpenGround(c.x, c.y, 80f) || Ground(c.x, c.y) > 140f) continue;
+                    if (zone != 5 && Ground(c.x, c.y) > Floor + 30f) continue;                 // valley floor only
                     if (c.y > 0f && ViewAngle(c.x, c.y) < 8f && c.y < 480f) continue;   // keep the centre of the shot (lake, spire) open
                     if (groves.Any(o => Vector2.Distance(o.c, c) < o.r + r + 25f)) continue;  // clearings between groves
                     if (AllFalls.Any(f => c.magnitude > 150f && SegDist(c, Vector2.zero, f.lip, out _) < r + 25f)) continue;   // keep the falls in view
@@ -1389,6 +1390,8 @@ namespace BeyondTheFrame.EditorTools
                         if (!OpenGround(p.x, p.y, 70f)) continue;
                         float centreness = 1f - Vector2.Distance(p, c) / r;            // taller in the middle of a grove
                         float h = Mathf.Lerp(16f, 34f, centreness) * Range(0.85f, 1.15f);
+                        h = Mathf.Min(h, MaxTop(p) - Ground(p.x, p.y) - 0.5f);                 // fit under the overlook's line of sight
+                        if (h < 10f) continue;
                         Place(Any(fam), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.3f, p.y), h, Range(0, 360));
                         nt++;
                     }
@@ -1397,7 +1400,7 @@ namespace BeyondTheFrame.EditorTools
                 for (int i = 0; i < treeCount / 10 * 20 && nt < treeCount; i++)
                 {
                     float x = Range(-500f, 500f), z = Range(120f, 800f);
-                    if (!OpenGround(x, z, 80f) || ViewAngle(x, z) < 8f || groves.Any(o => Vector2.Distance(o.c, new Vector2(x, z)) < o.r + 30f)) continue;
+                    if (!OpenGround(x, z, 80f) || ViewAngle(x, z) < 8f || Ground(x, z) > Floor + 25f || groves.Any(o => Vector2.Distance(o.c, new Vector2(x, z)) < o.r + 30f)) continue;
                     Place(Any(useTrees), parent, new Vector3(x, Ground(x, z) - 0.3f, z), Range(14f, 24f), Range(0, 360));
                     nt++;
                 }
@@ -1454,8 +1457,9 @@ namespace BeyondTheFrame.EditorTools
                         Stamp(Any(usePlants), new Vector3(x, Ground(x, z) - 0.05f, z), Range(1.5f, 3.5f), Range(0, 360));
                         np++;
                     }
-                // clumps along the lake shore and on the overlook (sides and behind, not in the shot)
-                for (int k = 0; k < 220 && np < budget; k++)
+                // clumps along the lake shore, around the valley-floor viewpoint, and a few beside you on the overlook
+                var vpAxis = (SpireXZ - VP1XZ).normalized;
+                for (int k = 0; k < 260 && np < budget; k++)
                 {
                     Vector2 ctr;
                     if (k % 2 == 0)
@@ -1463,11 +1467,19 @@ namespace BeyondTheFrame.EditorTools
                         float a = Range(0f, Mathf.PI * 2f), e = Range(1.45f, 1.9f);
                         ctr = LakeCentre + new Vector2(Mathf.Cos(a) * LakeRadii.x, Mathf.Sin(a) * LakeRadii.y) * Mathf.Sqrt(e);
                     }
-                    else
+                    else if (k % 4 == 1)
                     {
-                        ctr = new Vector2(Range(-140f, 140f), Range(-120f, 3f));
-                        if (ctr.y > -4f && ViewAngle(ctr.x, ctr.y) < 45f) continue;     // nothing in front of the viewer except the corner ferns
+                        // ferns framing the valley-floor viewpoint: beside and behind it, not in front of the spire
+                        float a = Range(35f, 160f) * (rng.Next(2) == 0 ? -1f : 1f) * Mathf.Deg2Rad, d = Range(6f, 28f);
+                        var dir = new Vector2(vpAxis.x * Mathf.Cos(a) - vpAxis.y * Mathf.Sin(a), vpAxis.x * Mathf.Sin(a) + vpAxis.y * Mathf.Cos(a));
+                        ctr = VP1XZ + dir * d;
                     }
+                    else if (k % 8 == 3)
+                    {
+                        ctr = new Vector2(Range(-60f, 60f), Range(-40f, 3f));
+                        if (ctr.y > -4f && ViewAngle(ctr.x, ctr.y) < 55f) continue;     // nothing in front of the viewer except the corner ferns
+                    }
+                    else continue;
                     foreach (var p in Scatter(ctr, 7f, rng.Next(4, 9), 1.6f))
                     {
                         if (np >= budget) break;
@@ -1487,8 +1499,11 @@ namespace BeyondTheFrame.EditorTools
                     int zone = k % 4;
                     if (zone == 0)
                     {
-                        ctr = new Vector2(Range(-120f, 120f), Range(-120f, 3f));
-                        if (ctr.y > -3f && ViewAngle(ctr.x, ctr.y) < 35f) continue;   // the floor of the shot stays clean
+                        // a river bank
+                        var rv = Rivers[rng.Next(Rivers.Length)];
+                        int si = rng.Next(rv.p.Length - 1);
+                        var dir = (rv.p[si + 1] - rv.p[si]).normalized;
+                        ctr = rv.p[si] + new Vector2(-dir.y, dir.x) * (rng.Next(2) == 0 ? -1f : 1f) * rv.w * Range(1.4f, 2.4f);
                     }
                     else if (zone == 1 && groves.Count > 0)
                     {
@@ -1501,7 +1516,13 @@ namespace BeyondTheFrame.EditorTools
                         float a = Range(0f, Mathf.PI * 2f);
                         ctr = LakeCentre + new Vector2(Mathf.Cos(a) * LakeRadii.x, Mathf.Sin(a) * LakeRadii.y) * Mathf.Sqrt(Range(1.4f, 2.2f));
                     }
-                    else ctr = new Vector2(Range(-460f, 460f), Range(90f, 720f));
+                    else if (groves.Count > 0)
+                    {
+                        var (gc, gr) = Any(groves);                                    // clustered at grove edges, not scattered
+                        float a = Range(0f, Mathf.PI * 2f);
+                        ctr = gc + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * gr * Range(0.9f, 1.3f);
+                    }
+                    else continue;
                     foreach (var p in Scatter(ctr, Range(4f, 10f), rng.Next(6, 14), 1.1f))
                     {
                         if (ng >= groundCount) break;
@@ -1941,25 +1962,45 @@ namespace BeyondTheFrame.EditorTools
         // tall-grass fields: x, z, radius ("don't go into the long grass")
         static readonly Vector3[] GrassFields =
         {
-            new Vector3(175f, 265f, 48f), new Vector3(-235f, 215f, 40f), new Vector3(70f, -55f, 28f),
-            new Vector3(-90f, -70f, 22f), new Vector3(380f, 560f, 45f), new Vector3(-60f, 470f, 35f),
+            new Vector3(175f, 265f, 48f), new Vector3(-235f, 215f, 40f), new Vector3(120f, 130f, 30f),
+            new Vector3(-120f, 120f, 28f), new Vector3(380f, 560f, 45f), new Vector3(-60f, 470f, 35f),
         };
 
         static bool InField(Vector2 p, float pad) => GrassFields.Any(g => Vector2.Distance(p, new Vector2(g.x, g.y)) < g.z + pad);
 
-        /// <summary>Would a tall tree here block the composed views (the Director's frame, VP1's view of the spire, the falls)?</summary>
-        static bool BlocksView(Vector2 p)
+        /// <summary>
+        /// True if something whose top is at topY rises into the overlook's line of sight. The eye is at 1.7 m and the
+        /// view drops about 4° to the far valley, so a tree on the valley floor (40 m below) is seen from above, not through.
+        /// </summary>
+        static bool AboveSightline(Vector2 p, float topY) => topY > 1.7f - 0.07f * p.magnitude - 3f;
+
+        /// <summary>
+        /// The highest a tree's top may reach here without blocking a composed view: the overlook's line of sight
+        /// (the lake's near shore in the middle of the shot, the herd crossing, the far valley and falls), and VP1's view of the spire.
+        /// float.NegativeInfinity = nothing tall may stand here.
+        /// </summary>
+        static float MaxTop(Vector2 p)
         {
-            float d = p.magnitude;
-            if (p.y > -3f && ViewAngle(p.x, p.y) < 50f && d < 300f) return true;
-            if (p.y > 0f && ViewAngle(p.x, p.y) < 8f && p.y < 480f) return true;
+            float d = p.magnitude, max = float.PositiveInfinity;
+            if (p.y > -3f && ViewAngle(p.x, p.y) < 50f && d < 300f) max = Mathf.Min(max, 1.7f - 0.07f * d - 3f);
+            if (p.y > 0f && ViewAngle(p.x, p.y) < 8f && p.y < 480f)
+            {
+                if (p.y < 190f) max = Mathf.Min(max, 1.7f - 0.22f * d - 2f);   // short enough to see the lake over it
+                else return float.NegativeInfinity;                              // the lake and spire themselves stay open
+            }
             foreach (var f in AllFalls)
-                if (d > 150f && SegDist(p, Vector2.zero, f.lip, out _) < 30f) return true;
+                if (d > 150f && SegDist(p, Vector2.zero, f.lip, out _) < 30f) max = Mathf.Min(max, 1.7f - 0.07f * d - 3f);
+            // the herd crossing below the spire (path about 310-365 m out, 20-25 deg either side): keep it in view, legs and all
+            if (p.y > 0f && p.y < 330f && ViewAngle(p.x, p.y) < 30f)
+                max = Mathf.Min(max, 1.7f - (1.7f - Floor) / 350f * d + 1f);
             var toSpire = SpireXZ - VP1XZ; var toP = p - VP1XZ;
-            if (toP.magnitude < 28f) return true;
-            if (toP.magnitude < 260f && Vector2.Angle(toSpire, toP) < 20f) return true;
-            return false;
+            if (toP.magnitude < 28f) return float.NegativeInfinity;
+            if (toP.magnitude < 260f && Vector2.Angle(toSpire, toP) < 20f) return float.NegativeInfinity;
+            return max;
         }
+
+        /// <summary>Would a tree here (top at topY) block the composed views (the Director's frame, VP1's view of the spire, the falls)?</summary>
+        static bool BlocksView(Vector2 p, float topY = float.MaxValue) => topY > MaxTop(p);
 
         void BuildJungle(Transform root)
         {
@@ -1982,11 +2023,14 @@ namespace BeyondTheFrame.EditorTools
                             if (grid.TryGetValue((cx + i, cz + j), out var l) && l.Any(q => (q - p).sqrMagnitude < gap * gap)) return false;
                     return true;
                 }
-                void Tree(Vector2 p, float h, float gap)
+                void Tree(Vector2 p, float h, float gap, bool allowHigh = false)
                 {
-                    if (!Free(p, gap) || !OpenGround(p.x, p.y, 75f) || InField(p, 3f) || BlocksView(p) || Ground(p.x, p.y) > 150f) return;
+                    if (!Free(p, gap) || !OpenGround(p.x, p.y, 75f) || InField(p, 3f)) return;
+                    float g = Ground(p.x, p.y), top = g + h;
+                    if (!allowHigh && g > Floor + 35f) return;                            // on the valley floor, by the streams
+                    if (g > 150f || BlocksView(p, top)) return;
                     float crown = h * 0.28f;                                              // crown radius (trees are 0.38-0.55 × height wide)
-                    if (p.magnitude < 320f && EdgeAngle(p.x, p.y, crown) < Mathf.Max(clearViewAngle, 50f)) return;   // its crown would hang across the view
+                    if (p.magnitude < 320f && EdgeAngle(p.x, p.y, crown) < Mathf.Max(clearViewAngle, 50f) && AboveSightline(p, top)) return;   // its crown would hang across the view
                     int cx = Mathf.FloorToInt(p.x / 16f), cz = Mathf.FloorToInt(p.y / 16f);
                     if (!grid.TryGetValue((cx, cz), out var l)) grid[(cx, cz)] = l = new List<Vector2>();
                     l.Add(p);
@@ -2007,15 +2051,35 @@ namespace BeyondTheFrame.EditorTools
                 float H(float lo, float hi) => rng.Next(4) == 0 ? Range(12f, 20f) : Range(lo, hi);   // a quarter are understory trees
 
                 int budget(float share) => Mathf.RoundToInt(jungleCount * share);
-                // 1. around the overlook: beside and behind you, towering (the tallest are the closest)
-                for (int i = 0, want = budget(0.3f), start = nt; i < want * 30 && nt - start < want; i++)
+                // 1. a few giants beside the overlook, for the moment you turn your head (not a forest behind you)
+                for (int i = 0, want = budget(0.08f), start = nt; i < want * 30 && nt - start < want; i++)
                 {
-                    float a = Range(55f, 180f) * (rng.Next(2) == 0 ? -1f : 1f) * Mathf.Deg2Rad;
-                    float d = 9f + 160f * Mathf.Pow((float)rng.NextDouble(), 1.3f);
-                    Tree(new Vector2(Mathf.Sin(a) * d, Mathf.Cos(a) * d), Mathf.Lerp(58f, 36f, d / 170f) * Range(0.9f, 1.1f), 9f + d * 0.03f);
+                    float a = Range(60f, 115f) * (rng.Next(2) == 0 ? -1f : 1f) * Mathf.Deg2Rad;
+                    float d = 12f + 110f * Mathf.Pow((float)rng.NextDouble(), 1.3f);
+                    Tree(new Vector2(Mathf.Sin(a) * d, Mathf.Cos(a) * d), Mathf.Lerp(52f, 34f, d / 120f) * Range(0.9f, 1.1f), 12f + d * 0.05f, true);
+                }
+                // 6. the valley floor between the overlook and the lake: a dense canopy you look down onto from the overlook,
+                //    and the middle of the summit view. Each tree is sized to stay under the overlook's line of sight.
+                for (int i = 0, want = budget(0.24f), start = nt; i < want * 60 && nt - start < want; i++)
+                {
+                    var q = rng.Next(5) == 0 ? new Vector2(Range(-300f, 300f), Range(30f, 330f))      // a fifth spread wider
+                                             : new Vector2(Range(-210f, 210f), Range(25f, 195f));
+                    float room = MaxTop(q) - Ground(q.x, q.y) - 0.5f;
+                    float h = Mathf.Min(Range(18f, 34f), room);
+                    if (h >= 12f) Tree(q, h, 8f);
+                }
+                // 7. the valley-floor viewpoint: trees flanking its view of the spire
+                {
+                    var axis = (SpireXZ - VP1XZ).normalized;
+                    for (int i = 0, want = budget(0.06f), start = nt; i < want * 40 && nt - start < want; i++)
+                    {
+                        float a = Range(25f, 85f) * (rng.Next(2) == 0 ? -1f : 1f) * Mathf.Deg2Rad, d = Range(30f, 110f);
+                        var dir = new Vector2(axis.x * Mathf.Cos(a) - axis.y * Mathf.Sin(a), axis.x * Mathf.Sin(a) + axis.y * Mathf.Cos(a));
+                        Tree(VP1XZ + dir * d, H(20f, 36f), 9f);
+                    }
                 }
                 // 2-3. jungles on the west and east sides of the valley
-                foreach (var (c, r, share) in new[] { (new Vector2(-330f, 330f), 170f, 0.25f), (new Vector2(360f, 470f), 150f, 0.2f) })
+                foreach (var (c, r, share) in new[] { (new Vector2(-330f, 330f), 170f, 0.2f), (new Vector2(360f, 470f), 150f, 0.17f) })
                     for (int i = 0, want = budget(share), start = nt; i < want * 30 && nt - start < want; i++)
                     {
                         float a = Range(0f, Mathf.PI * 2f), d = r * Mathf.Sqrt((float)rng.NextDouble());

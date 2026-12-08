@@ -1,37 +1,30 @@
 # ============================================================
 # Unity - Text and source files
 # ============================================================
-
 *.cginc                  text
 *.compute                text linguist-language=hlsl
 *.cs                      text diff=csharp
 *.hlsl                    text linguist-language=hlsl
 *.raytrace                text linguist-language=hlsl
 *.shader                  text
-
 # ============================================================
 # Unity - JSON files
 # ============================================================
-
 *.asmdef                  eol=lf linguist-language=json
 *.asmref                  eol=lf linguist-language=json
 *.index                   eol=lf linguist-language=json
 *.inputactions            eol=lf linguist-language=json
 *.shadergraph             eol=lf linguist-language=json
 *.shadersubgraph          eol=lf linguist-language=json
-
 # ============================================================
 # Unity - UI Toolkit
 # ============================================================
-
 *.tss                     text diff=css linguist-language=css
 *.uss                     text diff=css linguist-language=css
 *.uxml                    text linguist-language=xml linguist-detectable
-
 # ============================================================
 # Unity - YAML and serialized assets
 # ============================================================
-
 *.anim                    merge=unityyamlmerge eol=lf linguist-language=yaml
 *.asset                   merge=unityyamlmerge eol=lf linguist-language=yaml
 *.brush                   merge=unityyamlmerge eol=lf linguist-language=yaml
@@ -59,18 +52,14 @@
 *.unity                   merge=unityyamlmerge eol=lf linguist-language=yaml
 *.physicMaterial          merge=unityyamlmerge eol=lf linguist-language=yaml
 *.physicsMaterial2D       merge=unityyamlmerge eol=lf linguist-language=yaml
-
 # Special binary asset exception
 LightingData.asset        binary
-
 # Exclude generated/vendor files from GitHub language statistics
 Unity/Assets/Plugins/**   linguist-generated
 Unity/Packages/packages-lock.json linguist-generated
-
 # ============================================================
 # Git LFS - Unity and third-party binary assets
 # ============================================================
-
 # Audio
 *.aif                     filter=lfs diff=lfs merge=lfs -text
 *.aiff                    filter=lfs diff=lfs merge=lfs -text
@@ -81,7 +70,6 @@ Unity/Packages/packages-lock.json linguist-generated
 *.s3m                     filter=lfs diff=lfs merge=lfs -text
 *.wav                     filter=lfs diff=lfs merge=lfs -text
 *.xm                      filter=lfs diff=lfs merge=lfs -text
-
 # Images and environment maps
 *.bmp                     filter=lfs diff=lfs merge=lfs -text
 *.exr                     filter=lfs diff=lfs merge=lfs -text
@@ -97,7 +85,6 @@ Unity/Packages/packages-lock.json linguist-generated
 *.tif                     filter=lfs diff=lfs merge=lfs -text
 *.tiff                    filter=lfs diff=lfs merge=lfs -text
 *.webp                    filter=lfs diff=lfs merge=lfs -text
-
 # 3D models
 *.3dm                     filter=lfs diff=lfs merge=lfs -text
 *.3ds                     filter=lfs diff=lfs merge=lfs -text
@@ -117,7 +104,6 @@ Unity/Packages/packages-lock.json linguist-generated
 *.skp                     filter=lfs diff=lfs merge=lfs -text
 *.stl                     filter=lfs diff=lfs merge=lfs -text
 *.ztl                     filter=lfs diff=lfs merge=lfs -text
-
 # Video
 *.asf                     filter=lfs diff=lfs merge=lfs -text
 *.avi                     filter=lfs diff=lfs merge=lfs -text
@@ -128,7 +114,9 @@ Unity/Packages/packages-lock.json linguist-generated
 *.mpg                     filter=lfs diff=lfs merge=lfs -text
 *.ogv                     filter=lfs diff=lfs merge=lfs -text
 *.wmv                     filter=lfs diff=lfs merge=lfs -text
-
 # Other Unity binary assets
 *.cubemap                 filter=lfs diff=lfs merge=lfs -text
 *.skel.bytes              filter=lfs diff=lfs merge=lfs -text
+.mp4 filter=lfs diff=lfs merge=lfs -text
+.mpv filter=lfs diff=lfs merge=lfs -text
+.mkv filter=lfs diff=lfs merge=lfs -text

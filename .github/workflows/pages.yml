@@ -1,5 +1,3 @@
-# Publishes the Web/ folder to GitHub Pages whenever it changes on the main branch.
-# One-time: Settings > Pages > Build and deployment > Source: "GitHub Actions".
 name: Deploy Web to GitHub Pages
 
 on:
@@ -25,6 +23,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true          
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

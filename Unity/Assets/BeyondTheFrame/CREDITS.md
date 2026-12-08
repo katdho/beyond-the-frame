@@ -18,7 +18,7 @@
 ## Images and textures (Poly Haven, CC0)
 
 - quarry_04_puresky, https://polyhaven.com/a/quarry_04_puresky
-- forest_ground_06, https://polyhaven.com/a/forest_ground_06
+- rocky_terrain_02, https://polyhaven.com/a/rocky_terrain_02
 - rock_path, https://polyhaven.com/a/rock_path
 - brown_mud_03, https://polyhaven.com/a/brown_mud_03
 - leafy_grass, https://polyhaven.com/a/leafy_grass

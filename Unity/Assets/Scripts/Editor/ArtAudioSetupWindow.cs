@@ -33,6 +33,7 @@ namespace BeyondTheFrame.EditorTools
     {
         // ───────────────────────────── layout of the world (matches the blockout + rig) ─────────────────────────────
         const string Gen = "Assets/BeyondTheFrame/Generated";
+        const string Version = "v18d";
         const float Floor = -39.6f;                          // valley floor, just above the lake surface (-39.9)
         static readonly Vector3 TerrainOrigin = new Vector3(-1200f, -80f, -1200f);
         static readonly Vector3 TerrainSize = new Vector3(2400f, 520f, 2400f);
@@ -76,8 +77,8 @@ namespace BeyondTheFrame.EditorTools
         }
 
         Texture2D sky;
-        // roles, in this order: 0 ground, 1 rock, 2 mud, 3 grass (the grass one is found by name, e.g. Poly Haven "aerial_grass_rock")
-        readonly TexSet[] layers = { new TexSet("forest_ground_06", 7f), new TexSet("rock_path", 10f), new TexSet("brown_mud_03", 6f), new TexSet("", 8f) };
+        // roles, in this order: 0 ground (rocky_terrain_02), 1 rock, 2 mud on river banks / lake shore / trail, 3 grass (the grass one is found by name, e.g. Poly Haven "aerial_grass_rock")
+        readonly TexSet[] layers = { new TexSet("rocky_terrain_02", 7f), new TexSet("rock_path", 10f), new TexSet("brown_mud_03", 6f), new TexSet("", 8f) };
         readonly List<GameObject> trees = new List<GameObject>(), plants = new List<GameObject>(), rocks = new List<GameObject>(), grass = new List<GameObject>();
         readonly List<GameObject> sauropods = new List<GameObject>(), herbivores = new List<GameObject>(), carnivores = new List<GameObject>(), flyers = new List<GameObject>();
         AudioClip soundtrack, wind, water, jungle, footsteps, rumble, rustle, revealStinger, returnStinger, notification;
@@ -89,7 +90,11 @@ namespace BeyondTheFrame.EditorTools
         bool hideBlockout = true;
         int seed = 1993, treeCount = 1100, plantCount = 2000, groundCount = 2800, rockCount = 160, dinoCount = 55;
         int jungleCount = 450, tallGrassCount = 7000, pteroCount = 12;
+        float grassDistance = 180f;
+        bool swayingGrass = false;   // Unity terrain detail grass (off: removed)
         bool includePredators = true;
+        bool foregroundFraming = true;          // framing rocks + corner ferns at the frame's edges
+        float clearViewDistance = 30f, clearViewAngle = 45f;
         readonly HashSet<GameObject> excluded = new HashSet<GameObject>();
         bool showModelList;
         float dinoYawOffset;
@@ -120,6 +125,9 @@ namespace BeyondTheFrame.EditorTools
         void OnGUI()
         {
             scroll = EditorGUILayout.BeginScrollView(scroll);
+            EditorGUILayout.LabelField("Builder version " + Version, EditorStyles.miniBoldLabel);
+            if (repairedTextures > 0)
+                EditorGUILayout.HelpBox($"Fixed {repairedTextures} colour texture(s) that had been imported as normal maps (the pink/purple models). Build again.", MessageType.Warning);
             EditorGUILayout.HelpBox("1. Import your downloads anywhere under Assets/ (unzip first; for Quaternius keep the FBX folders).\n" +
                                     "2. Scan, check what was found (drag in anything it missed).\n3. Build. Re-run Build after changes.", MessageType.Info);
             if (GUILayout.Button("Scan project", GUILayout.Height(26))) Scan();
@@ -130,7 +138,7 @@ namespace BeyondTheFrame.EditorTools
             Header("Terrain layers (diffuse + normal)");
             foreach (var l in layers)
             {
-                EditorGUILayout.LabelField(string.IsNullOrEmpty(l.baseName) ? "grass (optional: any texture with 'grass' + 'diff' in its name)" : l.baseName, EditorStyles.miniBoldLabel);
+                EditorGUILayout.LabelField(string.IsNullOrEmpty(l.baseName) ? "grass (optional: any texture with 'grass' + 'diff' in its name; a green one is generated if none)" : l.baseName, EditorStyles.miniBoldLabel);
                 l.diffuse = (Texture2D)EditorGUILayout.ObjectField("  Diffuse", l.diffuse, typeof(Texture2D), false);
                 l.normal = (Texture2D)EditorGUILayout.ObjectField("  Normal", l.normal, typeof(Texture2D), false);
                 l.tile = EditorGUILayout.FloatField("  Tile size (m)", l.tile);
@@ -186,9 +194,15 @@ namespace BeyondTheFrame.EditorTools
             rockCount = EditorGUILayout.IntSlider("Boulders", rockCount, 0, 400);
             dinoCount = EditorGUILayout.IntSlider("Ambient dinosaurs", dinoCount, 0, 100);
             includePredators = EditorGUILayout.Toggle("Predators (far from herds)", includePredators);
+            Header("View from the overlook");
+            foregroundFraming = EditorGUILayout.Toggle(new GUIContent("Foreground framing", "Rocks just outside the frame's edges and ferns in its bottom corners. Off = a clear view."), foregroundFraming);
+            clearViewDistance = EditorGUILayout.Slider(new GUIContent("Clear view distance (m)", "Nothing is placed in front of the viewer within this distance."), clearViewDistance, 0f, 120f);
+            clearViewAngle = EditorGUILayout.Slider(new GUIContent("Clear view width (°)", "Half-width of the clear wedge, from straight ahead."), clearViewAngle, 10f, 90f);
             jungleCount = EditorGUILayout.IntSlider("Jungle trees (towering)", jungleCount, 0, 1200);
             tallGrassCount = EditorGUILayout.IntSlider("Tall grass (in fields)", tallGrassCount, 0, 15000);
             pteroCount = EditorGUILayout.IntSlider("Pterosaurs circling", pteroCount, 0, 30);
+            swayingGrass = EditorGUILayout.Toggle("Swaying grass", swayingGrass);
+            if (swayingGrass) grassDistance = EditorGUILayout.Slider("Swaying grass distance (m)", grassDistance, 60f, 250f);
 
             EditorGUILayout.Space(8);
             if (GUILayout.Button("Build art and audio into the scene", GUILayout.Height(34))) { Build(); GUIUtility.ExitGUI(); }
@@ -223,6 +237,45 @@ namespace BeyondTheFrame.EditorTools
         // ── leaf colour check: green-ish foliage in, red / orange / purple / snowy foliage out (by default) ──
         static readonly Dictionary<Texture, Color> texColour = new Dictionary<Texture, Color>();
         static readonly string[] FoliageMatKeys = { "leaf", "leaves", "foliage", "needle", "snow", "green", "grass", "fern" };
+
+        static bool LooksLikeNormalMap(string name) => Regex.IsMatch(name.ToLowerInvariant(), @"nor(_gl|_dx|mal)?\b|_nor|normal|_nrm|_n$");
+
+        /// <summary>
+        /// A model's colour texture that got imported as a normal map (e.g. dragged into a terrain layer's Normal slot)
+        /// makes every model using it look pink/purple. Put those back to ordinary colour textures.
+        /// </summary>
+        void RepairColourTextures(IEnumerable<GameObject> models)
+        {
+            var fixedNames = new List<string>();
+            var seen = new HashSet<string>();
+            foreach (var go in models)
+                foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                    foreach (var m in r.sharedMaterials)
+                    {
+                        if (!m || !m.shader) continue;
+                        for (int i = 0; i < m.shader.GetPropertyCount(); i++)
+                        {
+                            if (m.shader.GetPropertyType(i) != ShaderPropertyType.Texture) continue;
+                            string prop = m.shader.GetPropertyName(i), pl = prop.ToLowerInvariant();
+                            if (pl.Contains("bump") || pl.Contains("normal")) continue;        // this slot really is a normal map
+                            var tex = m.GetTexture(prop);
+                            if (!tex) continue;
+                            string path = AssetDatabase.GetAssetPath(tex);
+                            if (!seen.Add(path) || LooksLikeNormalMap(tex.name)) continue;
+                            if (AssetImporter.GetAtPath(path) is TextureImporter ti && ti.textureType == TextureImporterType.NormalMap)
+                            {
+                                ti.textureType = TextureImporterType.Default;
+                                ti.flipGreenChannel = false;
+                                ti.SaveAndReimport();
+                                fixedNames.Add(tex.name);
+                            }
+                        }
+                    }
+            if (fixedNames.Count > 0)
+                Debug.Log("[BeyondTheFrame] Put these colour textures back from 'Normal map' to 'Default' (they made models pink/purple): " + string.Join(", ", fixedNames));
+            repairedTextures = fixedNames.Count;
+        }
+        int repairedTextures;
 
         static bool IsFoliage(Material m) => m && (NeedsCutout(m) || HasAny(m.name.ToLowerInvariant(), FoliageMatKeys));
 
@@ -321,6 +374,7 @@ namespace BeyondTheFrame.EditorTools
                     if (sz.y >= 0.3f * Mathf.Max(sz.x, sz.z)) rocks.Add(go);
                 }
             }
+            RepairColourTextures(trees.Concat(plants).Concat(rocks).Concat(grass).Concat(sauropods).Concat(herbivores).Concat(carnivores).Concat(flyers));
             excluded.Clear();
             foreach (var m in trees.Concat(plants).Concat(rocks).Concat(grass))
                 if (HasAny(m.name.ToLowerInvariant(), DefaultOffKeys) || !LooksPrehistoric(m)) excluded.Add(m);
@@ -758,10 +812,22 @@ namespace BeyondTheFrame.EditorTools
             // layers
             var tl = new List<TerrainLayer>();
             var roleOf = new List<int>();
+            if (!layers[3].diffuse)
+            {
+                // no grass texture downloaded: make a green one, so the valley floor isn't all brown
+                layers[3].diffuse = MakeTexture("BTF_GrassGround", 512, GrassGroundPixel, false);
+                layers[3].baseName = "btf_grass_ground"; layers[3].tile = 6f; layers[3].normal = null;
+                log.Add("Ground: no grass texture found, generated a green one (download a Poly Haven grass texture for a better one).");
+            }
             for (int li = 0; li < layers.Length; li++)
             {
                 var l = layers[li];
                 if (!l.diffuse) { if (!string.IsNullOrEmpty(l.baseName)) log.Add($"Terrain layer {l.baseName}: no diffuse texture found, skipped."); continue; }
+                if (l.normal && !LooksLikeNormalMap(l.normal.name))
+                {
+                    log.Add($"Terrain layer {l.baseName}: '{l.normal.name}' doesn't look like a normal map (no 'nor'/'normal' in its name), so it was left out.");
+                    l.normal = null;
+                }
                 if (l.normal && AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(l.normal)) is TextureImporter ni &&
                     (ni.textureType != TextureImporterType.NormalMap || ni.flipGreenChannel != l.normalIsDX))
                 {
@@ -795,7 +861,8 @@ namespace BeyondTheFrame.EditorTools
                         foreach (var f in AllFalls) mud = Mathf.Max(mud, Smooth(f.poolR + 12f, f.poolR + 2f, Vector2.Distance(new Vector2(x, z), f.pool)));
                         mud *= Smooth(-20f, -32f, h);
                         // grass on gentle valley ground, in patches (only if a grass texture was found)
-                        float grassW = Smooth(20f, 8f, steep) * Smooth(140f, 40f, h) * Smooth(0.35f, 0.6f, Mathf.PerlinNoise(x * 0.008f + 40f, z * 0.008f + 40f));
+                        // green almost everywhere it's gentle and low; the brown ground only shows through in patches
+                        float grassW = Smooth(26f, 12f, steep) * Smooth(160f, 70f, h) * (0.72f + 0.28f * Mathf.PerlinNoise(x * 0.008f + 40f, z * 0.008f + 40f));
                         float rest = (1f - rock) * (1f - mud);
                         float[] w = { rest * (1f - grassW), rock, mud * (1f - rock), rest * grassW };
                         // put each role's weight on its layer; a missing role's weight goes to the first layer
@@ -809,6 +876,7 @@ namespace BeyondTheFrame.EditorTools
                 }
                 td.SetAlphamaps(0, 0, maps);
             }
+            if (swayingGrass) BuildDetailGrass(td);   // off: the terrain is rebuilt each time, so no grass is left over
 
             var go = Terrain.CreateTerrainGameObject(td);
             go.name = "BTF_Terrain";
@@ -820,6 +888,8 @@ namespace BeyondTheFrame.EditorTools
             terrain.heightmapPixelError = 4f;
             terrain.basemapDistance = 600f;
             terrain.drawInstanced = true;
+            terrain.detailObjectDistance = grassDistance;   // swaying grass is drawn out to here
+            terrain.detailObjectDensity = 1f;
             log.Add($"Terrain: 2.4 km, {tl.Count} painted layers.");
         }
 
@@ -845,7 +915,7 @@ namespace BeyondTheFrame.EditorTools
         {
             if (sizeCache.TryGetValue(prefab, out var s)) return s;
             var tmp = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            tmp.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            tmp.transform.SetPositionAndRotation(Vector3.zero, prefab.transform.localRotation);   // keep its up-axis fix
             tmp.transform.localScale = Vector3.one;
             s = WorldBounds(tmp).size;
             Object.DestroyImmediate(tmp);
@@ -853,19 +923,44 @@ namespace BeyondTheFrame.EditorTools
         }
 
         /// <summary>Place a model so its base sits at pos. width &gt; 0 stretches it to that footprint.</summary>
-        GameObject Place(GameObject prefab, Transform parent, Vector3 pos, float height, float yaw, float width = 0f, bool isStatic = true)
+        /// <summary>In the wedge straight ahead of the overlook that stays empty, so the valley and falls are in full view.</summary>
+        bool InClearView(Vector3 pos, float radius = 0f)
         {
+            float d = new Vector2(pos.x, pos.z).magnitude;
+            if (pos.z < -2f - radius || d > clearViewDistance + radius) return false;
+            return EdgeAngle(pos.x, pos.z, radius) < clearViewAngle;
+        }
+
+        /// <summary>Angle (deg) from straight ahead to the NEAREST edge of something of this radius (a tree's crown, not its trunk).</summary>
+        static float EdgeAngle(float x, float z, float radius)
+        {
+            float d = Mathf.Max(0.01f, new Vector2(x, z).magnitude);
+            float half = radius >= d ? 180f : Mathf.Asin(radius / d) * Mathf.Rad2Deg;
+            float centre = Mathf.Abs(Mathf.Atan2(x, z) * Mathf.Rad2Deg);       // 0 ahead, 180 behind
+            return centre - half;
+        }
+
+        GameObject Place(GameObject prefab, Transform parent, Vector3 pos, float height, float yaw, float width = 0f, bool isStatic = true, bool allowInView = false)
+        {
+            if (!allowInView && InClearView(pos, Mathf.Max(width, height * 0.5f) * 0.5f)) return null;   // keep the overlook's view open
             var size = SizeOf(prefab);
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
             float sy = size.y > 1e-3f ? height / size.y : 1f;
             float sxz = width > 0f ? width / Mathf.Max(1e-3f, Mathf.Max(size.x, size.z)) : sy;
-            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f));
-            go.transform.localScale = new Vector3(sxz, sy, sxz);
+            var own = prefab.transform.localRotation;          // e.g. -90° on X for models exported Z-up; overwriting it lays them on their side
+            go.transform.SetPositionAndRotation(pos, Quaternion.Euler(0f, yaw, 0f) * own);
+            go.transform.localScale = LocalScaleFor(own, sxz, sy);
             var b = WorldBounds(go);
             go.transform.position += Vector3.up * (pos.y - b.min.y);
             if (isStatic) GameObjectUtility.SetStaticEditorFlags(go, StaticEditorFlags.BatchingStatic);
             FixFoliage(go);
             return go;
+        }
+
+        static Vector3 LocalScaleFor(Quaternion own, float sxz, float sy)
+        {
+            float Axis(Vector3 local) { var w = own * local; return Mathf.Abs(w.y) > 0.7f ? sy : sxz; }
+            return new Vector3(Axis(Vector3.right), Axis(Vector3.up), Axis(Vector3.forward));
         }
 
         // ── materials: leaves alpha-clipped + double-sided, and anything not URP converted to URP Lit ──
@@ -888,11 +983,36 @@ namespace BeyondTheFrame.EditorTools
             if (!m) return null;
             foreach (var p in new[] { "_BaseMap", "_MainTex", "_BaseColorMap", "_base_color_texture", "_Albedo" })
                 if (m.HasProperty(p) && m.GetTexture(p)) return m.GetTexture(p);
+            if (!m.shader) return null;
+            for (int i = 0; i < m.shader.GetPropertyCount(); i++)
+            {
+                string n = m.shader.GetPropertyName(i), l = n.ToLowerInvariant();
+                if (m.shader.GetPropertyType(i) == ShaderPropertyType.Texture && !l.Contains("normal") && !l.Contains("bump") &&
+                    (l.Contains("base") || l.Contains("color") || l.Contains("albedo") || l.Contains("diffuse") || l.Contains("main")) && m.GetTexture(n))
+                    return m.GetTexture(n);
+            }
             return null;
         }
 
-        static bool IsUrp(Material m) => m && m.shader && m.shader.isSupported &&
-            (m.shader.name.StartsWith("Universal Render Pipeline") || m.shader.name.StartsWith("Shader Graphs/"));   // shader graphs that compile for URP are fine as they are
+        // Only URP's own shaders are trusted as-is. Shader graphs exported from other tools (e.g. Maya's
+        // "ArnoldStandardSurface") report as supported but draw pink in URP, so they are converted too.
+        static bool IsUrp(Material m) => m && m.shader && m.shader.isSupported && !ShaderUtil.ShaderHasError(m.shader) &&
+            m.shader.name.StartsWith("Universal Render Pipeline");
+
+        /// <summary>The material's main colour, whatever its shader calls it (_BaseColor, _Color, base_color...).</summary>
+        static Color? MainColour(Material m)
+        {
+            if (!m || !m.shader) return null;
+            foreach (var p in new[] { "_BaseColor", "_Color", "_base_color", "base_color", "_BaseColour", "_Albedo_Color" })
+                if (m.HasProperty(p)) { try { return m.GetColor(p); } catch { } }
+            for (int i = 0; i < m.shader.GetPropertyCount(); i++)
+            {
+                string n = m.shader.GetPropertyName(i), l = n.ToLowerInvariant();
+                if (m.shader.GetPropertyType(i) == ShaderPropertyType.Color && (l.Contains("base") || l.Contains("color") || l.Contains("albedo") || l.Contains("diffuse")))
+                    return m.GetColor(n);
+            }
+            return null;
+        }
 
         Material FixMaterial(Material src)
         {
@@ -908,7 +1028,9 @@ namespace BeyondTheFrame.EditorTools
             {
                 m = new Material(Shader.Find("Universal Render Pipeline/Lit"));
                 if (srcTex) m.SetTexture("_BaseMap", srcTex);
-                if (src.HasProperty("_Color")) m.SetColor("_BaseColor", src.GetColor("_Color"));
+                var col = MainColour(src);
+                if (col.HasValue) m.SetColor("_BaseColor", col.Value);
+                else if (!srcTex) m.SetColor("_BaseColor", new Color(0.45f, 0.43f, 0.40f));   // unknown shader, no texture: rock grey, not white
                 if (src.HasProperty("_BumpMap") && src.GetTexture("_BumpMap"))
                 {
                     m.SetTexture("_BumpMap", src.GetTexture("_BumpMap"));
@@ -947,6 +1069,16 @@ namespace BeyondTheFrame.EditorTools
         }
 
         T Any<T>(List<T> list) => list[rng.Next(list.Count)];
+
+        static readonly string[] JungleKeys = { "palm", "big", "large", "tall", "jungle", "tropical", "giant", "twisted" };
+
+        /// <summary>Random pick where some items are more likely (weight 3 = three times as likely).</summary>
+        T Weighted<T>(List<T> list, Func<T, float> weight)
+        {
+            float sum = list.Sum(weight), r = Range(0f, sum);
+            foreach (var x in list) { r -= weight(x); if (r <= 0f) return x; }
+            return list[list.Count - 1];
+        }
         float Range(float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
         // ── where things may go ──
@@ -1000,7 +1132,7 @@ namespace BeyondTheFrame.EditorTools
                 mi.SaveAndReimport();
             }
             var tmp = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
-            tmp.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            tmp.transform.SetPositionAndRotation(Vector3.zero, prefab.transform.localRotation);
             tmp.transform.localScale = Vector3.one;
             var b = WorldBounds(tmp);
             info.size = b.size; info.minY = b.min.y;
@@ -1023,10 +1155,11 @@ namespace BeyondTheFrame.EditorTools
         }
 
         /// <summary>Like Place, but merged into the cell's mesh instead of a separate object.</summary>
-        void Stamp(GameObject prefab, Vector3 pos, float height, float yaw, float width = 0f, bool castShadows = true)
+        void Stamp(GameObject prefab, Vector3 pos, float height, float yaw, float width = 0f, bool castShadows = true, bool allowInView = false)
         {
+            if (!allowInView && InClearView(pos, Mathf.Max(width, height * 0.5f) * 0.5f)) return;
             var info = InfoFor(prefab);
-            if (info.parts.Count == 0) { Place(prefab, stampFallback, pos, height, yaw, width); return; }
+            if (info.parts.Count == 0) { Place(prefab, stampFallback, pos, height, yaw, width, true, allowInView); return; }
             float sy = info.size.y > 1e-3f ? height / info.size.y : 1f;
             float sxz = width > 0f ? width / Mathf.Max(1e-3f, Mathf.Max(info.size.x, info.size.z)) : sy;
             var world = Matrix4x4.TRS(pos - Vector3.up * (info.minY * sy), Quaternion.Euler(0f, yaw, 0f), new Vector3(sxz, sy, sxz));
@@ -1111,16 +1244,16 @@ namespace BeyondTheFrame.EditorTools
             var cap = Place(bySize[bySize.Count > 1 ? 1 : 0], spire, new Vector3(SpireXZ.x, coreTop - 4f, SpireXZ.y), 7f, 40f, 22f);
             spireTop = WorldBounds(cap).max.y;
 
-            // framing rocks: just outside the 2.39 frame's left and right edges, at the cliff top
-            foreach (float side in new[] { -1f, 1f })
+            // framing rocks: just outside the 2.39 frame's left and right edges, at the cliff top (optional)
+            foreach (float side in foregroundFraming ? new[] { -1f, 1f } : new float[0])
             {
-                float ang = 36f * Mathf.Deg2Rad, dist = 5.2f;
+                float ang = 40f * Mathf.Deg2Rad, dist = 5.6f;
                 float x = side * Mathf.Sin(ang) * dist, z = Mathf.Cos(ang) * dist;
                 Place(Any(bySize.Take(Mathf.Max(1, bySize.Count / 2)).ToList()), parent,
-                      new Vector3(x, Ground(x, z) - 0.4f, z), Range(1.5f, 1.9f), Range(0, 360));
+                      new Vector3(x, Ground(x, z) - 0.4f, z), Range(0.9f, 1.2f), Range(0, 360), 0f, true, true);
                 // a smaller companion stone, nearer, so the side reads as a group
                 float x2 = side * Mathf.Sin(47f * Mathf.Deg2Rad) * 3.6f, z2 = Mathf.Cos(47f * Mathf.Deg2Rad) * 3.6f;
-                Place(Any(bySize), parent, new Vector3(x2, Ground(x2, z2) - 0.2f, z2), Range(0.6f, 0.8f), Range(0, 360));
+                Place(Any(bySize), parent, new Vector3(x2, Ground(x2, z2) - 0.2f, z2), Range(0.4f, 0.6f), Range(0, 360), 0f, true, true);
             }
             if (blockout)
                 foreach (var n in new[] { "Foreground_Rock_L", "Foreground_Rock_R" })
@@ -1276,7 +1409,9 @@ namespace BeyondTheFrame.EditorTools
                 foreach (var p in new[] { new Vector2(-1.9f, 3.3f), new Vector2(2.0f, 3.4f), new Vector2(-2.9f, 3.9f), new Vector2(3.0f, 3.8f),
                                           new Vector2(-3.4f, -1.5f), new Vector2(3.6f, -2.0f), new Vector2(-6f, 1.5f), new Vector2(6.5f, 1.0f) })
                 {
-                    Stamp(Any(usePlants), new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), p.y > 3f ? Range(0.9f, 1.2f) : Range(1.2f, 1.7f), Range(0, 360));
+                    bool corner = p.y > 3f;
+                    if (corner && !foregroundFraming) continue;
+                    Stamp(Any(usePlants), new Vector3(p.x, Ground(p.x, p.y) - 0.05f, p.y), corner ? Range(0.9f, 1.2f) : Range(1.2f, 1.7f), Range(0, 360), 0f, true, corner);
                     np++;
                 }
                 int budget = plantCount;
@@ -1380,13 +1515,104 @@ namespace BeyondTheFrame.EditorTools
             log.Add($"Vegetation: {nt} trees in {groves.Count} groves, {np} ferns/plants, {ng} grass tufts.");
         }
 
+        // ── swaying grass: Unity terrain detail grass (real blades that wave in the wind; you walk straight through it) ──
+        static float Hash(int i) { uint h = (uint)i * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; return (h & 0xFFFFFF) / 16777215f; }
+
+        static Color BladesPixel(float u, float v)
+        {
+            Color c = new Color(0f, 0f, 0f, 0f);
+            for (int i = 0; i < 46; i++)
+            {
+                float x0 = 0.04f + 0.92f * Hash(i * 7 + 1), h = 0.5f + 0.5f * Hash(i * 7 + 2), lean = (Hash(i * 7 + 3) - 0.5f) * 0.5f;
+                float w0 = 0.018f + 0.022f * Hash(i * 7 + 4);
+                if (v > h) continue;
+                float t = v / h, cx = x0 + lean * t * t, hw = w0 * (1f - t * 0.95f);
+                if (Mathf.Abs(u - cx) > hw) continue;
+                float shade = 0.85f + 0.3f * Hash(i * 7 + 5);
+                var dark = new Color(0.22f, 0.36f, 0.10f); var light = new Color(0.58f, 0.76f, 0.30f);
+                c = Color.Lerp(dark, light, t) * shade;
+                c.a = 1f;
+            }
+            return c;
+        }
+
+        // tileable value noise, for the generated grass ground
+        static float PNoise(float u, float v, int freq, int seed)
+        {
+            float x = u * freq, y = v * freq;
+            int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+            float fx = x - x0, fy = y - y0;
+            float H(int a, int b) => Hash(((a % freq + freq) % freq) * 7919 + ((b % freq + freq) % freq) * 104729 + seed * 1299709);
+            float sx = fx * fx * (3f - 2f * fx), sy = fy * fy * (3f - 2f * fy);
+            return Mathf.Lerp(Mathf.Lerp(H(x0, y0), H(x0 + 1, y0), sx), Mathf.Lerp(H(x0, y0 + 1), H(x0 + 1, y0 + 1), sx), sy);
+        }
+
+        static Color GrassGroundPixel(float u, float v)
+        {
+            float n = 0.5f * PNoise(u, v, 4, 1) + 0.3f * PNoise(u, v, 16, 2) + 0.2f * PNoise(u, v, 64, 3);
+            float speck = PNoise(u, v, 128, 4);
+            var c = Color.Lerp(new Color(0.20f, 0.31f, 0.10f), new Color(0.36f, 0.46f, 0.17f), n);
+            if (speck > 0.8f) c = Color.Lerp(c, new Color(0.42f, 0.38f, 0.22f), (speck - 0.8f) * 3f);   // a few dry bits
+            c.a = 1f;
+            return c;
+        }
+
+        void BuildDetailGrass(TerrainData td)
+        {
+            var blades = MakeTexture("BTF_GrassBlades", 256, BladesPixel, false, true);
+            if (!blades) return;
+            const int dr = 1024;
+            td.SetDetailResolution(dr, 32);
+            td.detailPrototypes = new[]
+            {
+                new DetailPrototype { prototypeTexture = blades, renderMode = DetailRenderMode.Grass, usePrototypeMesh = false,
+                                      minWidth = 0.6f, maxWidth = 1.2f, minHeight = 0.45f, maxHeight = 1.1f, noiseSpread = 0.3f,
+                                      healthyColor = new Color(0.92f, 1f, 0.85f), dryColor = new Color(0.95f, 0.9f, 0.68f) },
+                new DetailPrototype { prototypeTexture = blades, renderMode = DetailRenderMode.Grass, usePrototypeMesh = false,
+                                      minWidth = 0.8f, maxWidth = 1.5f, minHeight = 1.4f, maxHeight = 2.6f, noiseSpread = 0.4f,
+                                      healthyColor = new Color(0.9f, 1f, 0.8f), dryColor = new Color(0.98f, 0.92f, 0.65f) },
+            };
+            td.wavingGrassStrength = 0.4f; td.wavingGrassAmount = 0.5f; td.wavingGrassSpeed = 0.45f;
+            td.wavingGrassTint = new Color(0.85f, 0.9f, 0.75f);
+
+            var low = new int[dr, dr]; var tall = new int[dr, dr];
+            int total = 0;
+            for (int zi = 0; zi < dr; zi++)
+            {
+                float nz = (zi + 0.5f) / dr, z = TerrainOrigin.z + nz * TerrainSize.z;
+                for (int xi = 0; xi < dr; xi++)
+                {
+                    float nx = (xi + 0.5f) / dr, x = TerrainOrigin.x + nx * TerrainSize.x;
+                    float h = Height(x, z);
+                    if (h > 300f || LakeE(x, z) < 1.25f) continue;                       // everywhere but bare peaks and water
+                    float steep = td.GetSteepness(nx, nz);
+                    if (steep > 34f || InWater(x, z, 0.3f)) continue;
+                    var p = new Vector2(x, z);
+                    if (p.sqrMagnitude < 16f || (z > -3f && ViewAngle(x, z) < Mathf.Max(35f, clearViewAngle) && p.magnitude < Mathf.Min(12f, clearViewDistance))) continue;   // keep the frame's bottom edge clean
+                    float cover = Smooth(34f, 18f, steep) * (0.55f + 0.45f * Mathf.PerlinNoise(x * 0.03f + 5f, z * 0.03f + 9f));
+                    var field = GrassFields.FirstOrDefault(g => Vector2.Distance(p, new Vector2(g.x, g.y)) < g.z);
+                    if (field.z > 0f)
+                    {
+                        float edge = Smooth(field.z, field.z * 0.6f, Vector2.Distance(p, new Vector2(field.x, field.y)));
+                        tall[zi, xi] = Mathf.RoundToInt(10f * edge * cover + 2f);
+                        low[zi, xi] = Mathf.RoundToInt(4f * cover);
+                    }
+                    else low[zi, xi] = Mathf.RoundToInt(10f * cover * Mathf.Lerp(1f, 0.35f, Smooth(80f, 300f, h)));   // thinner high up
+                    total += low[zi, xi] + tall[zi, xi];
+                }
+            }
+            td.SetDetailLayer(0, 0, 0, low);
+            td.SetDetailLayer(0, 0, 1, tall);
+            log.Add($"Swaying grass: about {total / 1000}k blades clumps (terrain detail grass, drawn within {grassDistance:0} m, waves in the wind).");
+        }
+
         // ───────────────────────── water: falls, rivers, pools ─────────────────────────
         readonly List<(Vector3 pos, float minD, float maxD, float vol, float pitch, string name)> waterSounds =
             new List<(Vector3, float, float, float, float, string)>();
         Texture2D waterNormal, softDot, streaks;
         Material mistMat;
 
-        Texture2D MakeTexture(string name, int size, Func<float, float, Color> f, bool normalMap)
+        Texture2D MakeTexture(string name, int size, Func<float, float, Color> f, bool normalMap, bool readable = false)
         {
             Folder(Gen + "/Textures");
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true);
@@ -1404,6 +1630,7 @@ namespace BeyondTheFrame.EditorTools
                 ti.textureType = normalMap ? TextureImporterType.NormalMap : TextureImporterType.Default;
                 ti.alphaIsTransparency = !normalMap;
                 ti.wrapMode = TextureWrapMode.Repeat;
+                ti.isReadable = readable;
                 ti.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
@@ -1758,10 +1985,13 @@ namespace BeyondTheFrame.EditorTools
                 void Tree(Vector2 p, float h, float gap)
                 {
                     if (!Free(p, gap) || !OpenGround(p.x, p.y, 75f) || InField(p, 3f) || BlocksView(p) || Ground(p.x, p.y) > 150f) return;
+                    float crown = h * 0.28f;                                              // crown radius (trees are 0.38-0.55 × height wide)
+                    if (p.magnitude < 320f && EdgeAngle(p.x, p.y, crown) < Mathf.Max(clearViewAngle, 50f)) return;   // its crown would hang across the view
                     int cx = Mathf.FloorToInt(p.x / 16f), cz = Mathf.FloorToInt(p.y / 16f);
                     if (!grid.TryGetValue((cx, cz), out var l)) grid[(cx, cz)] = l = new List<Vector2>();
                     l.Add(p);
-                    Place(Any(broad), parent, new Vector3(p.x, Ground(p.x, p.y) - 0.5f, p.y), h, Range(0, 360), h * Range(0.38f, 0.55f));
+                    Place(Weighted(broad, m => HasAny(m.name.ToLowerInvariant(), JungleKeys) ? 3f : 1f), parent,
+                          new Vector3(p.x, Ground(p.x, p.y) - 0.5f, p.y), h, Range(0, 360), h * Range(0.38f, 0.55f));
                     nt++;
                     // giant ferns around the trunk
                     if (usePlants.Count > 0)
@@ -1811,7 +2041,8 @@ namespace BeyondTheFrame.EditorTools
             else if (jungleCount > 0) log.Add("Jungle skipped: no tree models selected.");
 
             // tall grass, head-high, in fields (a jittered grid, so it stays dense without piling up)
-            var tall = useGrass.Count > 0 ? useGrass : usePlants;
+            var tallModels = useGrass.Where(m => HasAny(m.name.ToLowerInvariant(), new[] { "tall", "wispy", "long" })).ToList();
+            var tall = tallModels.Count > 0 ? tallModels : useGrass.Count > 0 ? useGrass : usePlants;
             if (tall.Count > 0 && tallGrassCount > 0)
             {
                 float area = GrassFields.Sum(g => Mathf.PI * g.z * g.z);
@@ -1979,7 +2210,7 @@ namespace BeyondTheFrame.EditorTools
             var go = (GameObject)PrefabUtility.InstantiatePrefab(model, parent);
             go.name = "BTF_Dino_" + model.name;
             go.transform.localPosition = Vector3.zero;
-            go.transform.localRotation = Quaternion.Euler(0f, dinoYawOffset, 0f);
+            go.transform.localRotation = Quaternion.Euler(0f, dinoYawOffset, 0f) * model.transform.localRotation;
             var b = WorldBounds(go);
             if (b.size.y > 1e-3f) go.transform.localScale *= height / b.size.y;
             b = WorldBounds(go);

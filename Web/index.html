@@ -268,8 +268,8 @@ $('f').addEventListener('submit', e => {
   const fmt = S.format === 'print' ? 'a printed card to pick up in LA' : 'a digital card';
   $('dTitle').textContent = S.gift ? `Gift pass ready for ${them}` : 'You’re in line';
   $('dText').textContent = S.gift
-    ? `${them} gets a place in line for spring 2027, ${sess}, as ${fmt}. In this prototype nothing was reserved or charged.`
-    : `Your place in line for spring 2027 is held, with ${sess}, as ${fmt}. In this prototype nothing was reserved or charged.`;
+    ? `${them} gets a place in line for spring 2027, ${sess}, as ${fmt}. (Note: this is just a prototype, nothing was actually reserved or charged)`
+    : `Your place in line for spring 2027 is held, with ${sess}, as ${fmt}. (Note: this is just a prototype, nothing was actually reserved or charged)`;
   $('app').classList.add('is-done');
   $('copied').textContent = '';
   $('done').focus();
